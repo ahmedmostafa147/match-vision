@@ -1,0 +1,7 @@
+# PyTorch is installed separately with CUDA:
+#   uv pip install torch torchvision --index-url https://download.pytorch.org/whl/cu128
+ultralytics
+supervision
+opencv-python
+numpy
+lap
