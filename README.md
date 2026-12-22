@@ -17,3 +17,10 @@ uv pip install --python .venv -r requirements.txt
 .venv/Scripts/python tools/demo_track.py --source 0          # webcam
 .venv/Scripts/python tools/demo_track.py --source video.mp4  # video file
 ```
+
+## Vehicle counting
+```bash
+.venv/Scripts/python tools/count_vehicles.py --source data/raw/vehicles.mp4 --show
+.venv/Scripts/python -m pytest
+```
+Outputs `annotated.mp4`, `events.csv` and `summary.json` in `runs/count/`.
