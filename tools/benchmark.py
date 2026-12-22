@@ -1,0 +1,53 @@
+"""Measure end-to-end speed (read, model, draw, save) after a warmup.
+
+    python tools/benchmark.py --source data/raw/vehicles.mp4 [--no-thread] [--model X]
+"read" is the time the model waited for a frame, not the full decode time.
+"""
+import argparse
+import sys
+import tempfile
+import time
+from collections import Counter
+from pathlib import Path
+
+import cv2
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+from etv.pipeline import process  # noqa: E402
+
+
+def main() -> None:
+    p = argparse.ArgumentParser()
+    p.add_argument("--source", default="data/raw/vehicles.mp4")
+    p.add_argument("--model", default="models/yolo11n.pt")
+    p.add_argument("--no-thread", action="store_true")
+    p.add_argument("--warmup", type=int, default=30)
+    args = p.parse_args()
+
+    total, counts, n, writer, start = Counter(), Counter(), 0, None, 0.0
+    with tempfile.TemporaryDirectory() as tmp:
+        for fr in process(args.source, model_path=args.model, threaded=not args.no_thread):
+            counts.update(e.direction for e in fr.events)
+            t = time.perf_counter()
+            if writer is None:
+                h, w = fr.image.shape[:2]
+                writer = cv2.VideoWriter(f"{tmp}/x.mp4", cv2.VideoWriter_fourcc(*"mp4v"),
+                                         fr.video_fps, (w, h))
+            writer.write(fr.image)
+            now = time.perf_counter()
+            if fr.index + 1 == args.warmup:
+                start = now
+            elif fr.index >= args.warmup:
+                n += 1
+                total.update({**fr.ms, "write": (now - t) * 1e3})
+                end = now
+        if writer:
+            writer.release()
+    if not n:
+        sys.exit("Video is shorter than the warmup")
+    stages = "  ".join(f"{k} {v / n:.1f}" for k, v in total.items())
+    print(f"{n / (end - start):.1f} FPS over {n} frames | ms: {stages} | {dict(counts)}")
+
+
+if __name__ == "__main__":
+    main()
