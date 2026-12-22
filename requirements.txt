@@ -4,6 +4,7 @@ ultralytics
 supervision
 opencv-python
 numpy
+scipy
 lap
 pytest
 fastapi

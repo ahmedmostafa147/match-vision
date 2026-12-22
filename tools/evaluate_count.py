@@ -1,0 +1,63 @@
+"""Compare the model's count with a manual count of the same video and the same line.
+
+    python tools/evaluate_count.py --truth data/processed/street_truth.csv \
+        --pred runs/count/events.csv
+Both files need the columns time_s, class, direction.
+"""
+import argparse
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+from etv.evaluate import load, match  # noqa: E402
+
+
+def row(name: str, truth: int, pred: int) -> str:
+    error = f"{(pred - truth) / truth:+.1%}" if truth else "n/a"
+    return f"{name:<18}{truth:>8}{pred:>8}{pred - truth:>+8}{error:>10}"
+
+
+def main() -> None:
+    p = argparse.ArgumentParser()
+    p.add_argument("--truth", required=True, help="CSV from tools/label_count.py")
+    p.add_argument("--pred", default="runs/count/events.csv")
+    p.add_argument("--tolerance", type=float, default=1.0, help="seconds between a pair")
+    p.add_argument("--until", type=float, default=float("inf"),
+                   help="ignore everything after this second (if only part was labelled)")
+    args = p.parse_args()
+
+    truth, pred = ([c for c in load(f) if c.time_s <= args.until]
+                   for f in (args.truth, args.pred))
+    if not truth:
+        sys.exit("The manual count is empty")
+    pairs = match(truth, pred, args.tolerance)
+
+    print(f"{'':<18}{'manual':>8}{'model':>8}{'diff':>8}{'error':>10}")
+    for d in ("in", "out"):
+        for cls in sorted({c.cls for c in truth + pred if c.direction == d}):
+            print(row(f"{d} {cls}", *(sum(c.cls == cls and c.direction == d for c in s)
+                                      for s in (truth, pred))))
+    for d in ("in", "out"):
+        print(row(f"{d} total", *(sum(c.direction == d for c in s) for s in (truth, pred))))
+    print(row("TOTAL", len(truth), len(pred)))
+
+    # Totals can hide mistakes: one missed car plus one false count gives 0% error.
+    hit_t, hit_p = {i for i, _ in pairs}, {j for _, j in pairs}
+    missed = [t for i, t in enumerate(truth) if i not in hit_t]
+    extra = [c for j, c in enumerate(pred) if j not in hit_p]
+    wrong = [(truth[i], pred[j]) for i, j in pairs if truth[i].cls != pred[j].cls]
+    print(f"\nmatched {len(pairs)}/{len(truth)}  missed {len(missed)}  extra {len(extra)}"
+          f"  wrong class {len(wrong)}  (tolerance {args.tolerance}s)")
+    for t in missed:
+        print(f"  {t.time_s:7.2f}s  missed  {t.direction} {t.cls}")
+    for c in extra:
+        near = any(abs(pred[j].time_s - c.time_s) <= args.tolerance
+                   and pred[j].direction == c.direction for j in hit_p)
+        print(f"  {c.time_s:7.2f}s  extra   {c.direction} {c.cls}"
+              + ("  <- maybe counted twice" if near else ""))
+    for t, c in wrong:
+        print(f"  {t.time_s:7.2f}s  class   {t.direction} {t.cls} -> {c.cls}")
+
+
+if __name__ == "__main__":
+    main()

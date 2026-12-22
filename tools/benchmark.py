@@ -1,6 +1,6 @@
 """Measure end-to-end speed (read, model, draw, save) after a warmup.
 
-    python tools/benchmark.py --source data/raw/vehicles.mp4 [--no-thread] [--model X]
+    python tools/benchmark.py --source data/raw/vehicles.mp4 [--imgsz N] [--no-thread]
 "read" is the time the model waited for a frame, not the full decode time.
 """
 import argparse
@@ -20,13 +20,15 @@ def main() -> None:
     p = argparse.ArgumentParser()
     p.add_argument("--source", default="data/raw/vehicles.mp4")
     p.add_argument("--model", default="models/yolo11n.pt")
+    p.add_argument("--imgsz", type=int, default=640)
     p.add_argument("--no-thread", action="store_true")
     p.add_argument("--warmup", type=int, default=30)
     args = p.parse_args()
 
     total, counts, n, writer, start = Counter(), Counter(), 0, None, 0.0
     with tempfile.TemporaryDirectory() as tmp:
-        for fr in process(args.source, model_path=args.model, threaded=not args.no_thread):
+        for fr in process(args.source, model_path=args.model, imgsz=args.imgsz,
+                          threaded=not args.no_thread):
             counts.update(e.direction for e in fr.events)
             t = time.perf_counter()
             if writer is None:
