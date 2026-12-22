@@ -8,21 +8,18 @@ import csv
 import json
 import sys
 import time
+from collections import Counter
 from pathlib import Path
 
 import cv2
-import torch
-from ultralytics import YOLO
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-from etv.counter import LineCounter  # noqa: E402
-
-VEHICLES = [1, 2, 3, 5, 7]  # COCO: bicycle, car, motorcycle, bus, truck
+from etv.pipeline import process  # noqa: E402
 
 
 def main() -> None:
     p = argparse.ArgumentParser()
-    p.add_argument("--source", required=True)
+    p.add_argument("--source", required=True, help="video path, stream URL or webcam index")
     p.add_argument("--model", default="models/yolo11n.pt")
     p.add_argument("--conf", type=float, default=0.3)
     p.add_argument("--imgsz", type=int, default=640)
@@ -34,66 +31,39 @@ def main() -> None:
     p.add_argument("--show", action="store_true")
     args = p.parse_args()
 
-    cap = cv2.VideoCapture(int(args.source) if args.source.isdigit() else args.source)
-    if not cap.isOpened():
-        sys.exit(f"Cannot open source: {args.source}")
-    video_fps = cap.get(cv2.CAP_PROP_FPS) or 30
-    src_w, src_h = cap.get(cv2.CAP_PROP_FRAME_WIDTH), cap.get(cv2.CAP_PROP_FRAME_HEIGHT)
-    w = args.width
-    h = round(src_h * w / src_w / 2) * 2
-
-    x1, y1, x2, y2 = args.line
-    start, end = (x1 * w, y1 * h), (x2 * w, y2 * h)
-    counter = LineCounter(start, end)
-    model = YOLO(args.model)
-
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
-    writer = cv2.VideoWriter(str(out / "annotated.mp4"),
-                             cv2.VideoWriter_fourcc(*"mp4v"), video_fps, (w, h))
-    events, frames, t0 = [], 0, time.perf_counter()
-
-    while not args.max_frames or frames < args.max_frames:
-        ok, frame = cap.read()
-        if not ok:
-            break
-        frame = cv2.resize(frame, (w, h))
-        # Frames arrive one at a time, so persist=True keeps the tracker's memory.
-        result = model.track(frame, persist=True, tracker="bytetrack.yaml",
-                             classes=VEHICLES, conf=args.conf, imgsz=args.imgsz,
-                             quantize=16 if torch.cuda.is_available() else None, verbose=False)[0]
-        boxes = result.boxes
-        if boxes.id is not None:
-            for box, tid, cls in zip(boxes.xyxy.tolist(), boxes.id.int().tolist(),
-                                     boxes.cls.int().tolist()):
-                name = result.names[cls]
-                center = ((box[0] + box[2]) / 2, (box[1] + box[3]) / 2)
-                direction = counter.update(tid, name, center)
-                if direction:
-                    events.append([round(frames / video_fps, 2), tid, name, direction])
+    counts = {"in": Counter(), "out": Counter()}
+    events, frames, writer, t0 = [], 0, None, time.perf_counter()
+    for fr in process(args.source, tuple(args.line), args.model, args.conf,
+                      args.imgsz, args.width):
         frames += 1
-
-        view = result.plot(line_width=2)
-        cv2.line(view, tuple(map(int, start)), tuple(map(int, end)), (0, 255, 255), 3)
-        for i, d in enumerate(("in", "out")):
-            text = f"{d.upper()}: {sum(counter.counts[d].values())}"
-            cv2.putText(view, text, (20, 45 + 40 * i), cv2.FONT_HERSHEY_SIMPLEX,
-                        1.2, (0, 255, 255), 3)
-        writer.write(view)
+        for e in fr.events:
+            counts[e.direction][e.cls] += 1
+            events.append([e.time_s, e.track_id, e.cls, e.direction])
+        for i, d in enumerate(counts):
+            cv2.putText(fr.image, f"{d.upper()}: {counts[d].total()}", (20, 45 + 40 * i),
+                        cv2.FONT_HERSHEY_SIMPLEX, 1.2, (0, 255, 255), 3)
+        if writer is None:
+            h, w = fr.image.shape[:2]
+            writer = cv2.VideoWriter(str(out / "annotated.mp4"),
+                                     cv2.VideoWriter_fourcc(*"mp4v"), fr.video_fps, (w, h))
+        writer.write(fr.image)
         if args.show:
-            cv2.imshow("ETV counter (q to quit)", view)
+            cv2.imshow("ETV counter (q to quit)", fr.image)
             if cv2.waitKey(1) & 0xFF == ord("q"):
                 break
-
+        if frames == args.max_frames:
+            break
     elapsed = time.perf_counter() - t0
-    cap.release()
-    writer.release()
+    if writer:
+        writer.release()
     cv2.destroyAllWindows()
 
     with open(out / "events.csv", "w", newline="", encoding="utf-8") as f:
         csv.writer(f).writerows([["time_s", "track_id", "class", "direction"], *events])
     summary = {"frames": frames, "pipeline_fps": round(frames / elapsed, 1),
-               **{d: dict(c) for d, c in counter.counts.items()}}
+               **{d: dict(c) for d, c in counts.items()}}
     (out / "summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
     print(json.dumps(summary, indent=2))
 
