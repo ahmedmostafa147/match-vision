@@ -2,8 +2,9 @@
 
 1. paint()    what looks like a painted line: a long thin bright bar with darker grass on both sides
 2. pitch()    the lines of a real pitch, in metres; the laws of the game fix nearly all of them
-3. locate()   thousands of cameras are tried. In the right one the drawn pitch lies on the paint
-              and all of the paint lies on the drawn pitch. The best tries are then improved.
+3. locate()   thousands of cameras are tried: spread out evenly, and worked out from four straight
+              lines of the paint. In the right one the drawn pitch lies on the paint and all of
+              the paint lies on the drawn pitch. The best tries are then improved.
 
 A camera is seven numbers: zoom, the place it looks at (x, y), the place it stands (x, y, height)
 and roll. x runs along the pitch from the left goal line, y from the near touchline, in metres.
@@ -21,6 +22,7 @@ EDGE, CELLS = 40, 4  # metres around the pitch in the distance map, and its cell
 USUAL = np.array([0, 0, 0, LENGTH / 2, -40, 15, 0])  # where TV cameras stand, and how far from
 SPREAD = np.array([np.inf, np.inf, np.inf, 45, 45, 12, .025])  # it they may be
 PAINT = 2.6  # pixels, how far the paint may pull a camera; tools/evaluate_camera.py sets it
+DENSE, FULL = 31, .4  # pixels; the share of such a square that lines never fill
 STEP = np.array([.15, 3, 3, 8, 8, 3, .02])  # a change of about the same size in the picture
 
 
@@ -78,9 +80,20 @@ def paint(image: np.ndarray, people: np.ndarray, field: np.ndarray) -> np.ndarra
             low, high = np.percentile(speckle, [40, 75])
             need[y:y + tall] = max(7, middle + 5 * ((high - low) / .93 + .4))
     mask = ((best > need[:, None]) & clean).astype(np.uint8)
-    n, label, stats, _ = cv2.connectedComponentsWithStats(mask, connectivity=8)
+    line = thin(mask)
+    # A goal net or a board is a lump, but so is a whole penalty area, whose lines all touch.
+    # Only the full parts go: the net, and the corners, which leaves the lines one by one.
+    lump = mask & ~line & 1
+    full = cv2.boxFilter(lump.astype(np.float32), -1, (DENSE, DENSE), borderType=cv2.BORDER_CONSTANT) > FULL
+    lump[cv2.dilate(full.astype(np.uint8), np.ones((9, 9))) > 0] = 0
+    return line | thin(lump)
+
+
+def thin(mask: np.ndarray) -> np.ndarray:
+    """The parts of the mask that are long and thin; a channel's logo is a lump."""
+    _, label, stats, _ = cv2.connectedComponentsWithStats(mask, connectivity=8)
     _, _, w, h, area = stats.T
-    line = (np.maximum(w, h) >= 30) & (area < 9 * np.hypot(w, h))  # a channel's logo is a lump
+    line = (np.maximum(w, h) >= 30) & (area < 9 * np.hypot(w, h))
     line[0] = False
     return line[label].astype(np.uint8)
 
@@ -147,12 +160,31 @@ def to_picture(cameras: np.ndarray, wide: float, tall: float) -> np.ndarray:
 class Camera:
     h: np.ndarray  # places on the grass (metres) -> pixels of the picture
     miss: float  # 0: pitch and paint lie on each other; above 1: they have nothing in common
-    lead: float  # how much worse the best different camera is
+    lead: float  # how much worse the best camera is that puts the picture somewhere else on the pitch
     numbers: list[float]
     others: np.ndarray  # (n, 3, 3) like h: cameras the paint does not exclude; the first is h
 
     def metres(self, pixels) -> np.ndarray:
         return cv2.perspectiveTransform(np.float64(pixels).reshape(1, -1, 2), np.linalg.inv(self.h))[0]
+
+    def play(self, wide: int, tall: int) -> float:
+        """Metres: how much the gap of two near places differs between the cameras not excluded.
+
+        About .7 in a good picture. A camera in a wrong place mostly has far more.
+        """
+        p = np.stack(np.meshgrid(np.linspace(.05, .95, 14) * wide, np.linspace(.18, .97, 12) * tall), -1).reshape(-1, 2)
+        g = np.linalg.inv(self.others) @ np.c_[p, np.ones(len(p))].T
+        x, y = g[:, 0] / g[:, 2], g[:, 1] / g[:, 2]
+        on = (x[0] > 0) & (x[0] < LENGTH) & (y[0] > 0) & (y[0] < WIDTH)
+        x, y = x[:, on], y[0, on]
+        if x.shape[1] < 2:
+            return 99.
+        a, b = np.random.default_rng(1).integers(0, x.shape[1], (2, 5000))
+        near = (abs(x[0, a] - x[0, b]) < 5) & (abs(y[a] - y[b]) < 30)
+        a, b = a[near][:600], b[near][:600]
+        if not len(a):
+            return 99.
+        return float(np.median(np.quantile(abs(x[:, a] - x[:, b] - (x[0, a] - x[0, b])), .95, axis=0)))
 
     def pixels(self, metres) -> np.ndarray:
         return cv2.perspectiveTransform(np.float64(metres).reshape(1, -1, 2), self.h)[0]
@@ -233,6 +265,22 @@ class Search:
         out[:, 0], out[:, 5] = out[:, 0].clip(.4, 10), out[:, 5].clip(3, 50)
         return out
 
+    def scatter(self, c: np.ndarray, spread: float, tries: int = 40) -> np.ndarray:
+        """The best camera around each one. A close view needs smaller steps than starts() makes."""
+        view = np.hypot(c[:, 1] - c[:, 3], c[:, 2] - c[:, 4]) / c[:, 0]  # metres from side to side
+        move = np.random.default_rng(0).normal(0, spread, (tries, len(c), 7))
+        move[0] = 0
+        new = np.repeat(c[None], tries, 0)
+        new[..., 0] *= np.exp(.15 * move[..., 0])
+        new[..., 1:3] += .12 * view[:, None] * move[..., 1:3]
+        new[..., 3:6] += [8, 8, 4] * move[..., 3:6]
+        new[..., 6] += .01 * move[..., 6]
+        new[..., 0], new[..., 5] = new[..., 0].clip(.5, 9), new[..., 5].clip(4, 45)
+        new[..., 3], new[..., 4] = new[..., 3].clip(-20, LENGTH + 20), np.minimum(new[..., 4], -5)
+        flat = new.reshape(-1, 7)
+        score = np.concatenate([self.score(flat[i:i + 1000], 25) for i in range(0, len(flat), 1000)])
+        return new[score.reshape(tries, -1).argmin(0), np.arange(len(c))]
+
     def better(self, c: np.ndarray, soft: float, rounds: int) -> tuple[np.ndarray, np.ndarray]:
         """Moves every camera downhill (Levenberg-Marquardt; far misses count little)."""
         damp, now = np.full(len(c), .1), self.misses(c)
@@ -261,7 +309,89 @@ def starts() -> np.ndarray:
     return c[(seen > 12) & (seen < 150)]
 
 
+def straight(mask: np.ndarray, most: int = 9) -> np.ndarray:
+    """(n, 3) the longest straight lines of the paint: a u + b v + c = 0, (a, b) of length 1."""
+    found = cv2.HoughLinesP(mask * 255, 1, np.pi / 360, 50, minLineLength=70, maxLineGap=60)
+    lines = []
+    for x1, y1, x2, y2 in sorted(np.reshape(found if found is not None else [], (-1, 4)).tolist(),
+                                 key=lambda q: -np.hypot(q[2] - q[0], q[3] - q[1])):
+        size = np.hypot(x2 - x1, y2 - y1)
+        new = np.array([y1 - y2, x2 - x1, x1 * y2 - x2 * y1]) / size
+        if all(max(abs(o @ [x1, y1, 1]), abs(o @ [x2, y2, 1])) > 9 for o in lines):
+            lines.append(new)
+        if len(lines) == most:
+            break
+    return np.reshape(lines, (-1, 3))
+
+
+def from_lines(lines: np.ndarray, wide: float, tall: float) -> np.ndarray:
+    """Cameras worked out from the paint: two lines along the pitch and two across it fix a camera.
+
+    Which lines of the pitch they are is not known, so all of them are tried. Most give a lens
+    or a place that no camera has.
+    """
+    none = np.zeros((0, 7))
+    if len(lines) < 4:
+        return none
+    lines = lines + np.outer(lines @ [wide / 2, tall / 2, 0], [0, 0, 1])  # pixels from the middle of the picture
+    two = np.array([(i, j) for i in range(len(lines)) for j in range(i)])
+    four = np.array([(*a, *b) for a in two for b in two if not set(a) & set(b)])
+    across, along = lines[four[:, :2]], lines[four[:, 2:]]
+    corner = np.cross(across[:, :, None], along[:, None])  # (n, 2 across, 2 along, 3)
+    good = (abs(corner[..., 2]) > .05).all((1, 2))
+    corner = corner[good] / corner[good][..., 2:]
+    good = (abs(corner[..., :2]) < 6 * wide).all((1, 2, 3))
+    corner = corner[good]
+    if not len(corner):
+        return none
+    swap = corner[:, 0, :, 0].mean(1) > corner[:, 1, :, 0].mean(1)  # the left one has the smaller x
+    corner[swap] = corner[swap][:, ::-1]
+    swap = corner[:, :, 0, 1].mean(1) < corner[:, :, 1, 1].mean(1)  # the lower one has the smaller y
+    corner[swap] = corner[swap][:, :, ::-1]
+    # the matrix that takes the unit square to the four corners
+    p00, p10, p11, p01 = corner[:, 0, 0], corner[:, 1, 0], corner[:, 1, 1], corner[:, 0, 1]
+    three = np.stack([p10, p01, p00], -1)
+    good = abs(np.linalg.det(three)) > 1
+    if not good.any():
+        return none
+    k = np.linalg.solve(three[good], p11[good][..., None])
+    px, py, p0 = p10[good] * k[:, 0], p01[good] * k[:, 1], -p00[good] * k[:, 2]
+    unit = np.stack([px - p0, py - p0, p0], -1)
+    m = WIDTH / 2
+    xs, ys = [0, 5.5, 16.5, LENGTH / 2, LENGTH - 16.5, LENGTH - 5.5, LENGTH], [0, m - 20.16, m - 9.16, m + 9.16, m + 20.16, WIDTH]
+    box = np.array([(a, b, c, d) for i, a in enumerate(xs) for b in xs[i + 1:] for j, c in enumerate(ys) for d in ys[j + 1:]])
+    h1 = (unit[:, None, :, 0] / (box[:, 1] - box[:, 0])[:, None]).reshape(-1, 3)
+    h2 = (unit[:, None, :, 1] / (box[:, 3] - box[:, 2])[:, None]).reshape(-1, 3)
+    h3 = (unit[:, None, :, 2] - unit[:, None, :, 0] * (box[:, 0] / (box[:, 1] - box[:, 0]))[:, None]
+          - unit[:, None, :, 1] * (box[:, 2] / (box[:, 3] - box[:, 2]))[:, None]).reshape(-1, 3)
+    # a real camera sees x and y at a right angle and equally long; that gives the zoom, and a check
+    a1, c1 = h1[:, 0] * h2[:, 0] + h1[:, 1] * h2[:, 1], h1[:, 2] * h2[:, 2]
+    a2, c2 = (h1[:, :2] ** 2).sum(1) - (h2[:, :2] ** 2).sum(1), h1[:, 2] ** 2 - h2[:, 2] ** 2
+    with np.errstate(all="ignore"):
+        w = -(a1 * c1 + a2 * c2) / (a1 ** 2 + a2 ** 2)
+        zoom = 1 / np.sqrt(w) / wide
+    keep = np.flatnonzero((zoom > .5) & (zoom < 9))
+    lens = np.stack([w[keep] ** .5, w[keep] ** .5, np.ones(len(keep))], 1)
+    r1, r2, move = h1[keep] * lens, h2[keep] * lens, h3[keep] * lens
+    n1, n2 = np.linalg.norm(r1, axis=1), np.linalg.norm(r2, axis=1)
+    fits = (abs(np.log(n1 / n2)) < .25) & (abs((r1 * r2).sum(1)) < .25 * n1 * n2)
+    keep, r1, r2, move, size = keep[fits], r1[fits], r2[fits], move[fits], np.sqrt(n1 * n2)[fits][:, None]
+    r1, r2, move = r1 / size, r2 / size, move / size
+    r3 = np.cross(r1, r2)
+    place = -np.stack([(r * move).sum(1) for r in (r1, r2, r3)], 1)
+    flip = place[:, 2] < 0  # the matrix is known up to its sign
+    r1[flip], r2[flip], place[flip, 2] = -r1[flip], -r2[flip], -place[flip, 2]
+    ahead = np.stack([r1[:, 2], r2[:, 2], r3[:, 2]], 1)
+    with np.errstate(all="ignore"):
+        aim = place + ahead * (-place[:, 2] / ahead[:, 2])[:, None]
+    c = np.c_[zoom[keep], aim[:, :2], place, np.zeros(len(keep))]
+    fine = (ahead[:, 2] < -.02) & (place[:, 2] > 4) & (place[:, 2] < 45) & (place[:, 1] < -5) & (abs(aim[:, :2]) < 140).all(1)
+    fine &= (place[:, 0] > -20) & (place[:, 0] < LENGTH + 20) & (place[:, 1] > -140) & (aim[:, 1] > place[:, 1])
+    return c[fine]
+
+
 FIRST = 120, 4
+SCATTER = 1., .6, .35  # steps around each start, large to small
 COARSE = ((40, 4, 160), (30, 4, 100), (20, 5, 60))
 
 
@@ -284,6 +414,11 @@ def locate(image: np.ndarray, people: np.ndarray) -> Camera | None:
         if len(chosen) == 300:
             break
     c = c[chosen]
+    known = from_lines(straight(s.mask), s.wide, s.tall)
+    if len(known):
+        c = np.concatenate([c[:200], known[s.score(known, 25).argsort()[:100]]])
+    for spread in SCATTER:
+        c = s.scatter(c, spread)
     for soft, rounds, keep in COARSE:
         c, score = s.better(c, soft, rounds)
         c = c[s.score(c, soft / 2).argsort()[:keep]]
@@ -292,6 +427,9 @@ def locate(image: np.ndarray, people: np.ndarray) -> Camera | None:
         c, score = s.better(c, soft, rounds)
         order = score.argsort()[:keep]
         c, score = c[order], score[order]
-    other = [v for a, v in zip(c, score) if abs(a[1:3] - c[0, 1:3]).max() > 3 or abs(np.log(a[0] / c[0, 0])) > .3]
+    y, x = np.nonzero(s.seen[::40, ::40])  # what the picture shows, as places on the grass
+    seen = np.linalg.inv(to_picture(c, s.wide, s.tall)) @ np.stack([x * 40., y * 40., np.ones(len(x))])
+    away = np.median(np.hypot(*np.moveaxis(seen[:, :2] / seen[:, 2:] - seen[:1, :2] / seen[:1, 2:], 1, 0)), 1)
+    other = score[away > 2.5]
     h = np.diag([1 / k, 1 / k, 1]) @ to_picture(s.others(c[0], 200), s.wide, s.tall)
     return Camera(h[0], float(score[0]), float(min(other, default=9) - score[0]), c[0].tolist(), h)

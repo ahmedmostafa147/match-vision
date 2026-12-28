@@ -15,7 +15,7 @@ from pydantic import BaseModel
 from etv.camera import LENGTH, WIDTH, Camera, locate, pitch
 from etv.referee import Picture
 
-MISS, LEAD = .8, .03  # tools/evaluate_camera.py: no picture under .8 from TV places was wrong
+MISS, LEAD, PLAY = .8, .03, 1.4  # tools/evaluate_camera.py: 150 right pictures were inside these, no wrong one
 GRASS = .26  # metres, what is left of a gap's mistake when the camera is known well; same tool
 TRIES = 4000
 SURE = .99
@@ -33,7 +33,8 @@ class Scene:
 
     @property
     def sure(self) -> bool:
-        return self.camera is not None and self.camera.miss < MISS and self.camera.lead > LEAD
+        c = self.camera
+        return c is not None and c.miss < MISS and c.lead > LEAD and c.play(*self.size) < PLAY
 
 
 def shirt(image: np.ndarray, box: np.ndarray) -> np.ndarray:
