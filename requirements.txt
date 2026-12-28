@@ -2,6 +2,7 @@
 #   uv pip install torch torchvision --index-url https://download.pytorch.org/whl/cu128
 ultralytics
 supervision
+av
 opencv-python
 numpy
 scipy
