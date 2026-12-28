@@ -13,6 +13,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 SITE, WEB, CODE = ROOT / "site", ROOT / "web", ROOT / "src/etv"
 MODEL = ROOT / "models/yolo11n.onnx"
+HOME = "https://offside-line.vercel.app"  # link previews need the full address
 TITLE = "خط التسلل: حكم من صورة، وهامش الغلط معاه"
 ABOUT = "علّم خطين ولاعبين، والبرنامج يراجع تعليمك ويقول تسلل ولا لأ، أو يقول إن اللقطة ما تكفيش."
 FOOT = """
@@ -45,7 +46,10 @@ def build() -> None:
     page = swap(page, "<title>خط التسلل</title>", f"""<title>{TITLE}</title>
 <meta name="description" content="{ABOUT}">
 <meta property="og:title" content="{TITLE}">
-<meta property="og:description" content="{ABOUT}">""")
+<meta property="og:description" content="{ABOUT}">
+<meta property="og:image" content="{HOME}/example/card.jpg">
+<meta property="og:url" content="{HOME}/">
+<meta name="twitter:card" content="summary_large_image">""")
     page = swap(page, "</main>", FOOT.lstrip("\n"))
     page = swap(page, "<script>\n{\n", '<script src="engine.js"></script>\n<script>\n{\n')
     (SITE / "index.html").write_text(page, encoding="utf8", newline="\n")

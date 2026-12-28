@@ -68,6 +68,16 @@ def main() -> None:
     r = referee.decide(case, shot, *around)
     print("answered:", r["verdict"], r["gap"], r["margin"], [(c["name"], c["state"], c["text"]) for c in r["checks"]])
 
+    # the picture LinkedIn shows with a link, 1200 x 627
+    card = now.copy()
+    for who, colour in (("defender", (255, 181, 77)), ("attacker", (77, 91, 255))):
+        (x1, y1), (x2, y2) = r["lines"][who]["line"]
+        cv2.line(card, (round(x1), round(y1)), (round(x2), round(y2)), colour, 3, cv2.LINE_AA)
+        cv2.circle(card, tuple(marks[who][0]), 6, colour, -1, cv2.LINE_AA)
+    x, y, w = 330, 40, 800
+    card = cv2.resize(card[y:y + round(w * 627 / 1200), x:x + w], (1200, 627), interpolation=cv2.INTER_CUBIC)
+    cv2.imwrite(str(OUT / "card.jpg"), card, [cv2.IMWRITE_JPEG_QUALITY, 88])
+
 
 if __name__ == "__main__":
     main()
