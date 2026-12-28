@@ -1,0 +1,167 @@
+import cv2
+import numpy as np
+import pytest
+from fastapi.testclient import TestClient
+from test_offside import camera, marks
+
+from etv import api, referee
+from etv.offside import Marks, Player
+from etv.paint import snap
+
+
+def draw(lines=(0, 5.5, 16.5), wide=0.12):
+    """A drawn pitch seen by the TV camera of test_offside, with grass that has a texture."""
+    rng = np.random.default_rng(0)
+    speckle = cv2.GaussianBlur(rng.integers(0, 80, (1080, 1920), dtype=np.uint8), (0, 0), 1.5)
+    image = np.dstack([speckle, speckle + 70, speckle]).astype(np.uint8)
+    for m in lines:
+        corners = [camera(m - wide / 2, 16), camera(m + wide / 2, 16), camera(m + wide / 2, 52), camera(m - wide / 2, 52)]
+        cv2.fillPoly(image, [(np.array(corners) * 16).round().astype(np.int32)], (225, 230, 225), cv2.LINE_AA, 4)
+    return image
+
+
+def box(x, y):
+    foot, head = camera(x, y), camera(x, y, 1.8)
+    return [foot[0] - 15, head[1], foot[0] + 15, foot[1]]
+
+
+KEEPER, OTHER = box(1, 33), box(5, 45)
+DEFENDER, ATTACKER = box(9, 30), box(8, 40)
+
+
+@pytest.fixture(scope="module")
+def grass():
+    return draw()
+
+
+def decide(image, people=(KEEPER, DEFENDER, ATTACKER), before=None, after=None, theirs=None, change=None, **kw):
+    m = marks(**{k: v for k, v in kw.items() if k in ("attacker", "defender")})
+    if change:
+        change(m)
+    case = referee.Case(marks=Marks(**m), picture="x", theirs={0: True} if theirs is None else theirs,
+                        **{k: v for k, v in kw.items() if k in ("ball", "second", "hidden")})
+    r = referee.decide(case, referee.Picture(image, np.array(people, float).reshape(-1, 4)), before, after)
+    return r, {c["name"]: c["state"] for c in r["checks"]}
+
+
+def off_the_line(points, metres):
+    a, b = np.array(camera(metres, 20)), np.array(camera(metres, 48))
+    n = np.array([-(b - a)[1], (b - a)[0]]) / np.hypot(*(b - a))
+    return abs((np.array(points) - a) @ n).max()
+
+
+@pytest.mark.parametrize("wide", [0.05, 0.12, 0.3])
+def test_a_shaky_line_is_moved_onto_the_paint(wide):
+    image, rng = draw(wide=wide), np.random.default_rng(1)
+    for metres in (0, 5.5, 16.5):
+        hand = np.array([camera(metres, 21), camera(metres, 47)]) + rng.normal(0, 2, (2, 2))
+        points, bend = snap(image, hand)
+        assert off_the_line(points, metres) < 0.5 and bend < 0.5
+
+
+def test_no_paint_no_line(grass):
+    assert snap(grass, np.array([camera(10, 20), camera(10, 48)])) is None
+
+
+def test_players_on_the_line_do_not_hide_it(grass):
+    image = grass.copy()
+    for y in (25, 33, 41):
+        x1, y1, x2, y2 = map(int, box(5.5, y))
+        cv2.rectangle(image, (x1, y1), (x2, y2), (200, 60, 40), -1)
+    points, _ = snap(image, np.array([camera(5.5, 21), camera(5.5, 47)]) + 1.5)
+    assert off_the_line(points, 5.5) < 0.5
+
+
+def test_everything_right_gives_the_answer(grass):
+    r, states = decide(grass)
+    assert r["verdict"] == "offside" and r["gap"] == pytest.approx(1, abs=0.05)
+    assert (states["lines"], states["defender"], states["moment"]) == ("ok", "ok", "none")
+    assert decide(grass, (KEEPER, DEFENDER, box(11, 40)), attacker=11)[0]["verdict"] == "onside"
+
+
+def test_a_line_on_bare_grass_stops_the_answer(grass):
+    def change(m):
+        m["lines"][1] = {"points": [camera(10, 20), camera(10, 48)], "metres": 5.5}
+    r, states = decide(grass, change=change)
+    assert (r["verdict"], states["lines"]) == ("wrong", "bad")
+
+
+def test_asks_who_is_nearer_to_the_goal_than_the_defender(grass):
+    r, states = decide(grass, theirs={})
+    assert (r["verdict"], states["defender"]) == ("ask", "ask")
+    assert [p["id"] for p in r["people"]] == [0]  # neither the marked players nor those behind
+
+
+def test_the_marked_defender_must_be_the_second_last(grass):
+    four = (KEEPER, OTHER, DEFENDER, ATTACKER)
+    assert decide(grass, four, theirs={0: True, 1: True})[0]["verdict"] == "wrong"
+    assert decide(grass, four, theirs={0: True, 1: False})[0]["verdict"] == "offside"  # a team-mate of the attacker
+    assert decide(grass, (DEFENDER, ATTACKER), theirs={})[0]["verdict"] == "ask"  # nobody seen behind him
+    assert decide(grass, (DEFENDER, ATTACKER), theirs={}, hidden=True)[0]["verdict"] == "offside"
+
+
+def test_people_behind_the_goal_line_are_not_asked_about(grass):
+    assert [p["id"] for p in decide(grass, (KEEPER, DEFENDER, ATTACKER, box(-4, 30)))[0]["people"]] == [0]
+
+
+def spot(x, y):
+    return Player(part=camera(x, y), ground=camera(x, y)[1])
+
+
+def test_nobody_is_offside_behind_the_ball(grass):
+    assert decide(grass, ball=spot(6, 35))[0]["verdict"] == "onside"
+    assert decide(grass, ball=spot(14, 35))[0]["verdict"] == "offside"
+    assert decide(grass, ball=spot(8.02, 35))[0]["verdict"] == "close"
+
+
+def test_a_second_person_must_agree(grass):
+    assert decide(grass, second=Marks(**marks()))[1]["second"] == "ok"
+    r, states = decide(grass, second=Marks(**marks(attacker=9.5)))
+    assert (r["verdict"], states["second"]) == ("close", "bad")
+
+
+def players(image, attacker=8.0, pan=(0, 0)):
+    """The picture with two drawn players, and the camera turned a little."""
+    image = image.copy()
+    for (x, y), colour in (((9, 30), (190, 70, 30)), ((attacker, 40), (40, 40, 200))):
+        x1, y1, x2, y2 = map(int, np.round(box(x, y)))
+        rng = np.random.default_rng(int(y))
+        size = (y2 - y1) // 4 + 1, (x2 - x1) // 4 + 1, 1
+        shirt = np.clip(np.array(colour) + rng.integers(-40, 40, size), 0, 255).astype(np.uint8)
+        image[y1:y2, x1:x2] = cv2.resize(shirt, (x2 - x1, y2 - y1), interpolation=cv2.INTER_NEAREST)
+    return cv2.warpAffine(image, np.float32([[1, 0, pan[0]], [0, 1, pan[1]]]), (1920, 1080), borderMode=cv2.BORDER_REFLECT)
+
+
+@pytest.mark.parametrize("earlier, verdict, state", [(8.7, "offside", "ok"), (8.95, "close", "bad")])
+def test_the_answer_must_hold_a_moment_earlier_and_later(grass, earlier, verdict, state):
+    r, states = decide(players(grass, 8.6), (KEEPER, DEFENDER, box(8.6, 40)), attacker=8.6,
+                       before=players(grass, earlier, (12, -3)), after=players(grass, 8.5, (-14, 4)))
+    assert (r["verdict"], states["moment"]) == (verdict, state), r["checks"]
+
+
+def test_a_cut_to_another_camera_is_not_followed(grass):
+    other = np.random.default_rng(9).integers(0, 255, grass.shape, dtype=np.uint8)
+    r, states = decide(players(grass), before=other, after=other)
+    assert states["moment"] == "none" and r["verdict"] == "offside"
+
+
+@pytest.fixture
+def client(monkeypatch):
+    monkeypatch.setattr(referee, "find_people", lambda image: np.array([KEEPER, DEFENDER, ATTACKER]))
+    return TestClient(api.app)
+
+
+def test_over_http(client, grass):
+    assert client.get("/offside").status_code == 200
+    assert client.post("/api/offside/picture", content=b"not a picture").status_code == 422
+    assert client.post("/api/offside/picture", content=b"").status_code == 422
+    added = client.post("/api/offside/picture", content=cv2.imencode(".png", grass)[1].tobytes()).json()
+    assert added["people"] == 3
+    r = client.post("/api/offside", json={"marks": marks(), "picture": added["id"], "theirs": {"0": True}})
+    assert r.json()["verdict"] == "offside", r.text
+    assert client.post("/api/offside", json={"marks": marks(), "picture": "gone"}).status_code == 404
+    swapped = marks() | {"goal": "right"}
+    assert client.post("/api/offside", json={"marks": swapped, "picture": added["id"]}).status_code == 422
+    for _ in range(referee.KEEP):
+        client.post("/api/offside/picture?people=false", content=cv2.imencode(".png", grass[:300, :300])[1].tobytes())
+    assert len(referee.pictures) == referee.KEEP and added["id"] not in referee.pictures

@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>مراجعة المقاطع</title>
+<style>
+:root { color-scheme: light dark;
+  --page: light-dark(#fff, #101312); --panel: light-dark(#f1f3f2, #1b201e); --line: light-dark(#d5dad7, #343b38);
+  --ink: light-dark(#111614, #f0f3f1); --soft: light-dark(#56605b, #a3aea8);
+  --keep: light-dark(#0a7d4f, #35c98a); --on-keep: light-dark(#fff, #06281a);
+  --drop: light-dark(#b3261e, #ff8a80); --now: light-dark(#111614, #f0f3f1); }
+* { box-sizing: border-box; min-width: 0; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--page); color: var(--ink); font: 16px/1.5 "Segoe UI", Tahoma, system-ui, sans-serif; }
+main { max-width: 1400px; margin: auto; padding: 20px clamp(16px, 3vw, 40px) 40px; }
+header { display: flex; flex-wrap: wrap; gap: 8px 24px; align-items: center; }
+h1 { font-size: 28px; line-height: 1.2; margin: 0; }
+#sum { color: var(--soft); flex: 1 1 260px; margin: 0; }
+button, select, .button { font: inherit; min-height: 44px; padding: 8px 18px; border: 1px solid var(--line); border-radius: 8px; background: var(--page); color: var(--ink); cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+button:hover:not(:disabled) { border-color: var(--soft); }
+button:disabled, .button[aria-disabled=true] { opacity: .45; cursor: default; pointer-events: none; }
+:focus-visible { outline: 3px solid var(--keep); outline-offset: 2px; }
+time, .num { direction: ltr; unicode-bidi: isolate; font-variant-numeric: tabular-nums; }
+
+/* The half from left to right, like the clock of a video player */
+#strip { direction: ltr; position: relative; height: 56px; margin: 18px 0 4px; background: var(--panel); border-radius: 8px; overflow: hidden; }
+#strip button { position: absolute; inset-block: 10px; min-height: 0; padding: 0; border: 0; border-radius: 3px; background: var(--soft); min-width: 5px; }
+#strip .keep { background: var(--keep); }
+#strip .drop { opacity: .3; }
+#strip [aria-current=true] { inset-block: 0; background: var(--now); opacity: 1; }
+#strip .keep[aria-current=true] { background: var(--keep); }
+#ticks { direction: ltr; display: flex; justify-content: space-between; color: var(--soft); font-size: 13px; margin-bottom: 18px; }
+
+.work { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 24px; align-items: start; }
+video { display: block; width: 100%; aspect-ratio: 20 / 9; background: #000; border-radius: 10px; }
+.actions { display: grid; grid-template-columns: 1fr 1fr auto auto; gap: 10px; margin: 14px 0; }
+.actions button { min-height: 52px; font-weight: 600; }
+kbd { font: 13px/1 "Segoe UI", sans-serif; padding: 3px 6px; border: 1px solid currentColor; border-radius: 4px; opacity: .65; }
+#keep[aria-pressed=true] { background: var(--keep); border-color: var(--keep); color: var(--on-keep); }
+#drop[aria-pressed=true] { border-color: var(--drop); color: var(--drop); box-shadow: inset 0 0 0 1px var(--drop); }
+.edit { background: var(--panel); border-radius: 10px; padding: 16px; }
+.edit h2 { font-size: 17px; margin: 0 0 10px; }
+.edge { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 6px 0; }
+.edge > span { width: 60px; }
+.edge time { width: 62px; font-weight: 600; font-size: 18px; text-align: center; }
+.edge button { padding: 6px 12px; }
+#apply { background: var(--ink); color: var(--page); border-color: var(--ink); }
+.foot { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 10px; }
+#note { color: var(--soft); margin: 0; }
+#note.bad { color: var(--drop); }
+ol { list-style: none; margin: 0; padding: 0; max-height: 74vh; overflow-y: auto; border-block: 1px solid var(--line); }
+li + li { border-top: 1px solid var(--line); }
+li button { width: 100%; border: 0; border-radius: 0; display: grid; grid-template-columns: 56px 1fr auto; text-align: start; padding: 10px 12px; }
+li button:hover { background: var(--panel); }
+li [aria-current=true] { background: var(--panel); font-weight: 600; box-shadow: inset 4px 0 0 var(--now); }
+li small { color: var(--soft); font-size: 14px; font-weight: 400; }
+li .keep small:last-child { color: var(--keep); font-weight: 600; }
+li .drop time { text-decoration: line-through; color: var(--soft); }
+#empty { padding: 60px 0; max-width: 60ch; }
+@media (max-width: 900px) { .work { grid-template-columns: minmax(0, 1fr); } ol { max-height: 50vh; } }
+@media (max-width: 560px) { .actions { grid-template-columns: 1fr 1fr; } kbd { display: none; } .edge > span { width: 100%; } .edge button { padding: 6px 10px; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>مراجعة المقاطع</h1>
+    <select id="match" aria-label="الماتش" hidden></select>
+    <p id="sum" role="status"></p>
+    <a id="export" class="button" aria-disabled="true">نزّل المقبول</a>
+    <a class="button" href="/new">ماتش جديد</a>
+    <a class="button" href="/offside">خط التسلل</a>
+  </header>
+  <p id="empty" hidden>مفيش ماتش متحلل لسه. ابدأ بـ<a href="/new">ماتش جديد</a>.</p>
+  <div id="app" hidden>
+    <div id="strip" aria-label="مكان المقاطع في الشوط"></div>
+    <div id="ticks"></div>
+    <div class="work">
+      <section>
+        <video id="video" controls playsinline></video>
+        <div class="actions">
+          <button id="keep" aria-pressed="false">اقبل <kbd>A</kbd></button>
+          <button id="drop" aria-pressed="false">احذف <kbd>D</kbd></button>
+          <button id="prev">السابق</button>
+          <button id="next">التالي</button>
+        </div>
+        <div class="edit">
+          <h2>وقت المقطع</h2>
+          <div class="edge" data-edge="start"><span>البداية</span>
+            <button data-by="-5"><span class="num">−5</span></button><button data-by="-1"><span class="num">−1</span></button>
+            <time></time>
+            <button data-by="1"><span class="num">+1</span></button><button data-by="5"><span class="num">+5</span></button>
+            <button data-here>ابدأ من اللحظة دي</button></div>
+          <div class="edge" data-edge="end"><span>النهاية</span>
+            <button data-by="-5"><span class="num">−5</span></button><button data-by="-1"><span class="num">−1</span></button>
+            <time></time>
+            <button data-by="1"><span class="num">+1</span></button><button data-by="5"><span class="num">+5</span></button>
+            <button data-here>اقفل عند اللحظة دي</button></div>
+          <div class="foot">
+            <button id="apply" disabled>قص بالوقت الجديد</button>
+            <button id="reset">رجّع الوقت الأصلي</button>
+            <p id="note" role="status"></p>
+          </div>
+        </div>
+      </section>
+      <ol id="list" aria-label="المقاطع"></ol>
+    </div>
+  </div>
+</main>
+<script>
+{
+const $ = id => document.getElementById(id);
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+const clock = s => `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+const tenth = x => Math.round(x * 10) / 10;
+const secs = n => n >= 3 && n <= 10 ? `${n} ثواني` : n === 2 ? "ثانيتين" : `${n} ثانية`;
+const LABEL = { new: "", keep: "مقبول", drop: "محذوف" };
+let match, at = 0, times, shown, message, timer;  // times: the edited start and end, not cut yet
+
+const base = () => `/api/matches/${encodeURIComponent(match.name)}`;
+const now = () => match.clips[at];
+async function call(url, options) {
+  let r;
+  try { r = await fetch(url, options); } catch { throw Error("السيرفر مش بيرد. اتأكد إنه شغال."); }
+  if (!r.ok) { const d = (await r.json().catch(() => ({}))).detail; throw Error(typeof d === "string" ? d : `حصل خطأ (${r.status})`); }
+  return r.json();
+}
+function say(text, bad) { message = text ? { text, bad, id: now().id } : null; draw(); }
+
+async function change(id, body) {
+  const name = match.name;
+  const clip = await call(`${base()}/clips/${id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  if (match.name === name) match.clips[match.clips.findIndex(c => c.id === id)] = clip;
+  return clip;
+}
+async function decide(status) {
+  const { id, status: old } = now(), undo = old === status;
+  try { await change(id, { status: undo ? "new" : status }); } catch (e) { return say(e.message, true); }
+  message = null;
+  if (!undo && now().id === id) {  // on to the next clip nobody has judged
+    const order = [...match.clips.keys()], next = [...order.slice(at + 1), ...order.slice(0, at)].find(i => match.clips[i].status === "new");
+    if (next !== undefined) return go(next, true);
+  }
+  draw();
+}
+async function apply() {
+  const { id } = now(), [start, end] = times;
+  try { await change(id, { start, end }); } catch (e) { return say(e.message, true); }
+  message = null; draw(); watch();
+}
+async function watch() {  // ask again until nothing is being cut
+  clearTimeout(timer);
+  if (!match.clips.some(c => c.cutting)) return;
+  timer = setTimeout(async () => {
+    const name = match.name;
+    try {
+      const fresh = await call(base());
+      if (match.name !== name) return;
+      const before = now(); match = fresh;
+      if (before.cutting && !now().cutting && !now().error) { times = [now().start, now().end]; message = { text: "المقطع اتقص بالوقت الجديد.", id: now().id }; }
+    } catch { /* the server may be busy; the next round asks again */ }
+    draw(); watch();
+  }, 1000);
+}
+function go(i, play) {
+  if (i < 0 || i >= match.clips.length) return;
+  at = i; times = [now().start, now().end]; message = null; draw();
+  if (play) $("video").play().catch(() => {});
+  // Scroll the list only: scrollIntoView would also move the page away from the video on a phone.
+  const list = $("list"), li = list.children[i], top = li.offsetTop - list.offsetTop;
+  if (top < list.scrollTop) list.scrollTop = top;
+  else if (top + li.offsetHeight > list.scrollTop + list.clientHeight) list.scrollTop = top + li.offsetHeight - list.clientHeight;
+}
+function move(edge, to) {
+  const t = [...times]; t[edge] = tenth(Math.min(match.length, Math.max(0, to)));
+  const long = t[1] - t[0];
+  if (long < match.min_s) return say(`أقل طول للمقطع ${secs(match.min_s)}.`, true);
+  if (long > match.max_s) return say(`أقصى طول للمقطع ${secs(match.max_s)}.`, true);
+  times = t; message = null; draw();
+}
+
+function draw() {
+  const c = now(), clips = match.clips, kept = clips.filter(x => x.status === "keep"), seen = clips.filter(x => x.status !== "new");
+  $("sum").textContent = `راجعت ${seen.length} من ${clips.length}. المقبول ${kept.length}، ومدته ${clock(kept.reduce((s, x) => s + x.end - x.start, 0))} دقيقة.`;
+  const busy = kept.some(x => x.cutting);
+  $("export").textContent = busy ? "استنى القص يخلص" : `نزّل المقبول (${kept.length})`;
+  $("export").setAttribute("aria-disabled", !kept.length || busy);
+  if (kept.length && !busy) $("export").href = `${base()}/export`; else $("export").removeAttribute("href");
+
+  [...$("strip").children].forEach((b, i) => {
+    const x = clips[i]; b.className = x.status; b.setAttribute("aria-current", i === at);
+    b.style.left = `${x.start / match.length * 100}%`; b.style.width = `${(x.end - x.start) / match.length * 100}%`;
+  });
+  [...$("list").children].forEach((li, i) => {
+    const x = clips[i], b = li.firstChild; b.className = x.status; b.setAttribute("aria-current", i === at);
+    b.replaceChildren(el("time", "", clock(x.start)), el("small", "", secs(Math.round(x.end - x.start))), el("small", "", x.cutting ? "بيتقص" : LABEL[x.status]));
+  });
+
+  const src = `${base()}/clips/${c.id}/video?f=${encodeURIComponent(c.file)}`;  // a new file is a new address
+  if (shown !== src) { shown = src; $("video").src = src; }
+  $("keep").setAttribute("aria-pressed", c.status === "keep");
+  $("drop").setAttribute("aria-pressed", c.status === "drop");
+  $("prev").disabled = at === 0; $("next").disabled = at === clips.length - 1;
+  document.querySelectorAll(".edge").forEach((row, i) => {
+    row.querySelector("time").textContent = clock(times[i]);
+    row.querySelectorAll("button").forEach(b => b.disabled = c.cutting);
+  });
+  const moved = times[0] !== c.start || times[1] !== c.end;
+  $("apply").disabled = c.cutting || !moved;
+  $("reset").hidden = times[0] === c.found[0] && times[1] === c.found[1];
+  $("reset").disabled = c.cutting;
+  const m = c.cutting ? { text: "بيتقص دلوقتي. تقدر تكمّل مراجعة باقي المقاطع." }
+    : message?.id === c.id ? message
+    : c.error ? { text: `القص فشل: ${c.error}`, bad: true }
+    : moved ? { text: `الطول الجديد ${secs(Math.round(times[1] - times[0]))}. لسه ما اتقصش.` } : { text: "" };
+  $("note").textContent = m.text; $("note").className = m.bad ? "bad" : "";
+}
+
+async function open(name) {
+  match = await call(`/api/matches/${encodeURIComponent(name)}`);
+  $("app").hidden = !match.clips.length;
+  if (!match.clips.length) { $("sum").textContent = "مفيش هجمات اتلقت في الماتش ده."; return; }
+  $("strip").replaceChildren(...match.clips.map((c, i) => { const b = el("button"); b.setAttribute("aria-label", `مقطع ${clock(c.start)}`); b.title = clock(c.start); b.onclick = () => go(i, true); return b; }));
+  $("list").replaceChildren(...match.clips.map((c, i) => { const li = el("li"), b = el("button"); b.onclick = () => go(i, true); li.append(b); return li; }));
+  const step = match.length > 3600 ? 900 : 600, marks = [];
+  for (let s = 0; !s || s <= match.length - step * .8; s += step) marks.push(s);
+  $("ticks").replaceChildren(...[...marks, match.length].map(s => el("span", "", clock(s))));
+  $("ticks").style.position = "relative"; $("ticks").style.height = "20px";
+  [...$("ticks").children].forEach((t, i, all) => { const s = [...marks, match.length][i]; t.style.position = "absolute"; if (i === all.length - 1) t.style.right = 0; else t.style.left = `${s / match.length * 100}%`; });
+  const first = match.clips.findIndex(c => c.status === "new");
+  go(Math.max(0, first)); watch();
+}
+
+$("keep").onclick = () => decide("keep");
+$("drop").onclick = () => decide("drop");
+$("prev").onclick = () => go(at - 1, true);
+$("next").onclick = () => go(at + 1, true);
+$("apply").onclick = apply;
+$("reset").onclick = () => { times = [...now().found]; message = null; draw(); };
+document.querySelectorAll(".edge").forEach((row, edge) => {
+  row.querySelectorAll("[data-by]").forEach(b => {
+    const by = Number(b.dataset.by);
+    b.setAttribute("aria-label", `${edge ? "النهاية" : "البداية"} ${by < 0 ? "أبدر" : "أبعد"} بـ ${Math.abs(by) === 1 ? "ثانية" : secs(Math.abs(by))}`);
+    b.onclick = () => move(edge, times[edge] + by);
+  });
+  row.querySelector("[data-here]").onclick = () => move(edge, now().start + $("video").currentTime);
+});
+document.addEventListener("keydown", e => {
+  if (!match?.clips.length || e.ctrlKey || e.metaKey || e.altKey || e.repeat || e.target.closest("select, input")) return;
+  if (e.code === "KeyA") decide("keep");  // the key's place, so it works on an Arabic keyboard too
+  else if (e.code === "KeyD") decide("drop");
+  else if (e.code === "Space" && !e.target.matches("button:focus-visible, a:focus-visible, video")) { e.preventDefault(); const v = $("video"); v.paused ? v.play() : v.pause(); }
+});
+(async () => {
+  try {
+    const names = await call("/api/matches");
+    $("empty").hidden = names.length > 0; $("export").hidden = !names.length;
+    if (!names.length) return;
+    $("match").replaceChildren(...names.map(n => { const o = el("option", "", n.title); o.value = n.name; return o; }));
+    $("match").hidden = names.length < 2;
+    $("match").onchange = () => open($("match").value).catch(e => $("sum").textContent = e.message);
+    const asked = new URLSearchParams(location.search).get("match");
+    $("match").value = names.some(n => n.name === asked) ? asked : names[0].name;
+    await open($("match").value);
+  } catch (e) { $("sum").textContent = e.message; }
+})();
+}
+</script>
+</body>
+</html>

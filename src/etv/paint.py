@@ -1,0 +1,87 @@
+"""Find the white paint next to a line the user marked, and move the line onto it.
+
+A hand is about 2 pixels wrong; the middle of a painted line can be found to a fraction of a
+pixel. If there is no paint there, the user marked the wrong place, and that is worth saying.
+"""
+import cv2
+import numpy as np
+
+REACH = 0.005  # how far from the marks paint is looked for, as a share of the picture's width
+HALF = (0.0008, 0.0016, 0.0032)  # half the width of the paint: far lines are thin, near ones thick
+CONTRAST = 10  # paint is this much brighter than the grass on both sides (0-255) at each place
+CLEAR = 25  # and this much along the whole line; stripes of mown grass reach 14, paint 50
+NEAR = 1.2  # pixels: a point this near to the fitted line belongs to it
+BEND = 6  # pixels: painted lines are straight, and no usable picture bends them more than this
+COVER = 0.4  # share of the line where the paint must be visible; players hide some of it
+STEP = 0.25
+
+
+def snap(image: np.ndarray, points: np.ndarray) -> tuple[np.ndarray, float] | None:
+    """The two points moved sideways onto the middle of the paint, or None if there is none.
+
+    Also how far the paint bends away from a straight line, in pixels: the lens does that.
+    """
+    points = np.asarray(points, float)
+    along = points[1] - points[0]
+    length = np.hypot(*along)
+    if length < 20:
+        return None
+    side = np.array([-along[1], along[0]]) / length
+    white = image.min(axis=2) if image.ndim == 3 else image  # grass is green: low red and blue
+    reach = max(5.0, REACH * image.shape[1])
+    t = np.linspace(0, 1, int(np.clip(length / 2, 20, 400)))
+
+    best = None
+    for half in HALF:
+        found = trace(white, points[0] + t[:, None] * along, side, reach, max(1.2, half * image.shape[1]))
+        if found is not None and (best is None or found[0] > best[0]):
+            best = found
+    if best is None:
+        return None
+    _, keep, offset = best
+    t, offset = t[keep], offset[keep]
+    bend = abs(np.polyfit(t, offset, 2)[0]) / 4 * np.ptp(t) ** 2
+    slope, start = np.polyfit(t, offset, 1)
+    moved = np.array([start, start + slope])
+    if (abs(moved) > reach).any():
+        return None
+    return points + moved[:, None] * side, float(bend)
+
+
+def trace(white: np.ndarray, places: np.ndarray, side: np.ndarray, reach: float,
+          half: float) -> tuple[float, np.ndarray, np.ndarray] | None:
+    """Paint of one width along the places: its score, where it is visible, and its offsets."""
+    # A straightened strip of the picture: one row per place on the line, one column per offset
+    far = round(2.5 * half / STEP)  # columns from the middle of the paint to clear grass
+    columns = (np.arange(-round(reach / STEP) - far, round(reach / STEP) + far + 1)) * STEP
+    at = (places[:, None] + columns[None, :, None] * side).astype(np.float32)
+    strip = cv2.remap(white, at[..., 0], at[..., 1], cv2.INTER_LINEAR,
+                      borderMode=cv2.BORDER_REPLICATE).astype(np.float32)
+    strip = cv2.blur(strip, (round(half / STEP) | 1, max(3, len(places) // 40) | 1))
+    ridge = strip[:, far:-far] - np.maximum(strip[:, :-2 * far], strip[:, 2 * far:])
+    columns = columns[far:-far]
+    best = ridge.argmax(axis=1)
+    height = ridge[np.arange(len(best)), best]
+    good = (best > 0) & (best < len(columns) - 1) & (height > CONTRAST)
+    if good.mean() < COVER:
+        return None
+
+    # RANSAC: the gentle curve that most of the bright points agree on. A lens bends lines a
+    # little, so a straight line would fit only a part of a long one and point the wrong way.
+    t, offset = np.linspace(0, 1, len(best)), columns[best]
+    s, o = t[good], offset[good]
+    picks = np.random.default_rng(0).integers(0, len(s), (300, 3))
+    picks = picks[np.diff(np.sort(s[picks], axis=1), axis=1).min(axis=1) > 0.1]
+    if not len(picks):
+        return None
+    curves = np.linalg.solve(s[picks][..., None] ** [2, 1, 0], o[picks][..., None])[..., 0]
+    curves = curves[abs(curves[:, 0]) / 4 < BEND]
+    near = abs(curves @ (s ** np.array([[2], [1], [0]])) - o) < NEAR
+    if not len(near):
+        return None
+    keep = good.copy()
+    keep[good] = near[near.sum(axis=1).argmax()]
+    clear = float(np.median(height[keep]))
+    if keep.mean() < COVER or np.ptp(t[keep]) < 0.5 or clear < CLEAR:
+        return None
+    return keep.mean() * clear, keep, offset

@@ -1,7 +1,8 @@
 """HTTP API and dashboard.
 
     python -m uvicorn etv.api:app --app-dir src
-Then open http://127.0.0.1:8000
+Then open http://127.0.0.1:8000 (traffic) or http://127.0.0.1:8000/review (match clips,
+with links to /new for another match and /offside for the offside line)
 """
 import csv
 import io
@@ -17,7 +18,8 @@ import cv2
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse, Response, StreamingResponse
 
-from etv import pipeline
+from etv import pipeline, referee, review, uploads
+from etv.players import gpu
 
 UPLOADS = Path("data/uploads")
 EXTENSIONS = {".mp4", ".mov", ".avi", ".mkv", ".webm"}
@@ -25,7 +27,9 @@ MAX_BYTES = 500 * 1024 * 1024
 MAX_JOBS = 20  # finished jobs kept in memory
 
 app = FastAPI(title="Egyptian Traffic Vision")
-gpu = threading.Lock()  # a 4 GB card handles one video at a time
+app.include_router(review.router)
+app.include_router(uploads.router)
+app.include_router(referee.router)
 
 
 @dataclass

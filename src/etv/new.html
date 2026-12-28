@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ماتش جديد</title>
+<style>
+:root { color-scheme: light dark;
+  --page: light-dark(#fff, #101312); --panel: light-dark(#f1f3f2, #1b201e); --line: light-dark(#d5dad7, #343b38);
+  --ink: light-dark(#111614, #f0f3f1); --soft: light-dark(#56605b, #a3aea8);
+  --keep: light-dark(#0a7d4f, #35c98a); --on-keep: light-dark(#fff, #06281a); --drop: light-dark(#b3261e, #ff8a80);
+  --mark: #ffd60a; --bad: #ff5b4d; }
+* { box-sizing: border-box; min-width: 0; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--page); color: var(--ink); font: 16px/1.6 "Segoe UI", Tahoma, system-ui, sans-serif; }
+main { max-width: 1400px; margin: auto; padding: 20px clamp(16px, 3vw, 40px) 40px; }
+header { display: flex; flex-wrap: wrap; gap: 8px 24px; align-items: center; margin-bottom: 20px; }
+h1 { font-size: 28px; line-height: 1.2; margin: 0; flex: 1; overflow-wrap: anywhere; }
+h2 { font-size: 20px; line-height: 1.3; margin: 0 0 6px; }
+p { margin: 0 0 12px; max-width: 65ch; }
+.soft { color: var(--soft); }
+.bad { color: var(--drop); }
+.num { direction: ltr; unicode-bidi: isolate; font-variant-numeric: tabular-nums; }
+button, .button { font: inherit; min-height: 44px; padding: 8px 18px; border: 1px solid var(--line); border-radius: 8px; background: var(--page); color: var(--ink); cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+button:hover:not(:disabled), .button:hover { border-color: var(--soft); }
+button:disabled { opacity: .45; cursor: default; }
+.main { background: var(--keep); border-color: var(--keep); color: var(--on-keep); font-weight: 600; }
+.quiet { color: var(--drop); }
+:focus-visible { outline: 3px solid var(--keep); outline-offset: 2px; }
+.row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+
+#drop { display: block; padding: 48px 24px; border: 2px dashed var(--line); border-radius: 12px; background: var(--panel); text-align: center; cursor: pointer; }
+#drop:hover, #drop.over { border-color: var(--keep); }
+#drop:focus-within { outline: 3px solid var(--keep); outline-offset: 2px; }
+#drop input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+#drop b { display: block; font-size: 20px; }
+.bar { height: 12px; border-radius: 6px; background: var(--line); overflow: hidden; margin: 12px 0; direction: ltr; }
+.bar div { height: 100%; width: 0; background: var(--keep); transition: width .3s; }
+.box { background: var(--panel); border-radius: 12px; padding: 24px; }
+#waiting { list-style: none; padding: 0; margin: 12px 0 0; border-top: 1px solid var(--line); }
+#waiting li { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--line); }
+#waiting span { flex: 1 1 200px; overflow-wrap: anywhere; }
+
+/* Marking: the picture on top, what to click next below it */
+#photo { position: relative; direction: ltr; width: fit-content; max-width: 100%; margin: 12px auto; line-height: 0; touch-action: none; cursor: crosshair; user-select: none; background: #000; border-radius: 6px; }
+#photo img { display: block; max-width: 100%; max-height: 72vh; border-radius: 6px; }
+#photo svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+#photo polyline { fill: none; stroke: var(--mark); stroke-width: 2; vector-effect: non-scaling-stroke; opacity: .9; }
+.pin { position: absolute; width: 14px; height: 14px; margin: -7px 0 0 -7px; border: 2px solid var(--mark); border-radius: 50%; box-shadow: 0 0 0 1px #000, inset 0 0 0 1px #000; pointer-events: none; }
+.pin.on { width: 22px; height: 22px; margin: -11px 0 0 -11px; }
+.pin.wrong { border-color: var(--bad); }
+#loupe { position: absolute; width: 180px; height: 180px; border-radius: 50%; border: 3px solid var(--mark); box-shadow: 0 2px 14px #000a; pointer-events: none; background: #000; z-index: 2; }
+.guide { display: grid; grid-template-columns: minmax(260px, 420px) minmax(0, 1fr); gap: 28px; align-items: start; }
+#map { direction: ltr; width: 100%; background: #1f6b3d; border-radius: 8px; display: block; }
+#map .l { fill: none; stroke: #ffffffb0; stroke-width: .5; }
+#map .t { cursor: pointer; }
+#map .t .hit { fill: transparent; }
+#map .t .dot { fill: #1f6b3d; stroke: #fff; stroke-width: .6; }
+#map .t.set .dot { fill: #fff; }
+#map .t.wrong .dot { fill: var(--bad); stroke: var(--bad); }
+#map .t.on .dot { fill: var(--mark); stroke: #000; }
+#map text { fill: #fff; font-size: 4px; text-anchor: middle; font-family: inherit; }
+#target { font-size: 22px; font-weight: 600; margin-bottom: 4px; min-height: 1.6em; }
+#fit { min-height: 3.2em; }
+@media (max-width: 800px) { h1 { flex-basis: 100%; } .guide { grid-template-columns: minmax(0, 1fr); gap: 16px; } .guide > div { order: -1; } #loupe { width: 130px; height: 130px; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1 id="title">ماتش جديد</h1>
+    <a class="button" id="back" href="/new" hidden>كل الماتشات</a>
+    <a class="button" href="/review">مراجعة المقاطع</a>
+    <a class="button" href="/offside">خط التسلل</a>
+  </header>
+  <p id="error" class="bad" role="alert" hidden></p>
+
+  <section id="s-file" hidden>
+    <label id="drop"><input type="file" id="file" accept="video/*,.mkv">
+      <b>اختار فيديو الماتش، أو اسحبه هنا</b>
+      <span class="soft">كاميرا ثابتة وشايفة الملعب كله. فيديو التلفزيون اللي الكاميرا فيه بتلف مش هينفع.</span></label>
+    <div id="pending" hidden><h2 style="margin-top:28px">ماتشات لسه ما خلصتش</h2><ul id="waiting"></ul></div>
+  </section>
+
+  <section id="s-upload" class="box" hidden>
+    <h2>بيترفع <span id="up-name"></span></h2>
+    <div class="bar" role="progressbar" aria-label="الرفع" aria-valuemin="0" aria-valuemax="100"><div></div></div>
+    <p id="up-note"></p>
+    <button id="up-stop">إلغاء الرفع</button>
+  </section>
+
+  <section id="s-points" hidden>
+    <p>دوس في الصورة على كل نقطة مكتوبة تحت. الكاميرا ثابتة، فالتعليم مرة واحدة بس. الأفضل تعلّم 14 نقطة أو أكتر، ومن الكمبيوتر أدق من الموبايل.</p>
+    <div id="photo" tabindex="0" role="application" aria-label="صورة الملعب. الأسهم بتحرّك النقطة المختارة.">
+      <img id="img" alt="لقطة من الماتش" draggable="false"><svg id="lines" preserveAspectRatio="none"></svg>
+      <div id="pins"></div><canvas id="loupe" width="180" height="180" hidden></canvas>
+    </div>
+    <div class="guide">
+      <svg id="map" viewBox="-6 -6 117 88" role="group" aria-label="نقط الملعب"></svg>
+      <div>
+        <p id="target" role="status"></p>
+        <p id="hint" class="soft"></p>
+        <div class="row">
+          <button id="skip">مش باينة</button>
+          <button id="clear">امسح النقطة</button>
+          <button id="other">لقطة تانية</button>
+        </div>
+        <p id="fit" style="margin-top:16px" role="status"></p>
+        <div class="row">
+          <button id="start" class="main" disabled>ابدأ التحليل</button>
+          <button id="del" class="quiet">امسح الماتش</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="s-run" class="box" hidden>
+    <h2 id="run-step"></h2>
+    <div class="bar" role="progressbar" aria-label="التحليل" aria-valuemin="0" aria-valuemax="100"><div></div></div>
+    <p id="run-note"></p>
+    <p class="soft">تقدر تقفل الصفحة وترجع تاني. المهم البرنامج نفسه يفضل شغال.</p>
+    <button id="run-stop">وقّف التحليل</button>
+  </section>
+
+  <section id="s-done" class="box" hidden>
+    <h2>المقاطع جاهزة</h2>
+    <p>راجعها، واقبل اللي هتبعته للمدرب.</p>
+    <a class="button main" id="see">راجع المقاطع</a>
+  </section>
+</main>
+<script>
+{
+const $ = id => document.getElementById(id);
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+const svg = (tag, at) => { const e = document.createElementNS("http://www.w3.org/2000/svg", tag); for (const k in at) e.setAttribute(k, at[k]); return e; };
+const minutes = s => s < 60 ? "أقل من دقيقة" : s < 90 ? "حوالي دقيقة" : s < 150 ? "حوالي دقيقتين" : `حوالي ${Math.round(s / 60)} ${Math.round(s / 60) <= 10 ? "دقايق" : "دقيقة"}`;
+const dots = n => n === 1 ? "نقطة واحدة" : n === 2 ? "نقطتين" : `${n} ${n <= 10 ? "نقط" : "نقطة"}`;
+const size = b => b > 1e9 ? `${(b / 1e9).toFixed(1)} جيجا` : `${Math.round(b / 1e6)} ميجا`;
+let marks, least, match, points = {}, fit = {}, on, skipped = new Set(), shot = 0, saving = 0, timer;
+
+async function call(url, options) {
+  let r;
+  try { r = await fetch(url, options); } catch { throw Error("السيرفر مش بيرد. اتأكد إنه شغال."); }
+  if (!r.ok) throw Error(await reason(r.status, () => r.json()));
+  return r.status === 204 ? null : r.json();
+}
+async function reason(status, json) {
+  let d; try { d = (await json()).detail; } catch { /* no text from the server */ }
+  return typeof d === "string" ? d : `حصل خطأ (${status})`;
+}
+function fail(e) { $("error").textContent = e?.message || ""; $("error").hidden = !e; }
+const guard = f => async (...a) => { fail(); try { await f(...a); } catch (e) { fail(e); } };
+function show(section) {
+  for (const s of document.querySelectorAll("main > section")) s.hidden = s.id !== section;
+  $("back").hidden = section === "s-file" || section === "s-upload";
+}
+function bar(section, share) {
+  const b = document.querySelector(`#${section} .bar`), p = Math.round(share * 100);
+  b.setAttribute("aria-valuenow", p); b.firstElementChild.style.width = `${share * 100}%`;
+}
+
+/* 1. The file */
+async function home() {
+  history.replaceState(null, "", "/new"); match = null; clearTimeout(timer);
+  $("title").textContent = "ماتش جديد"; show("s-file");
+  const list = await call("/api/uploads");
+  $("pending").hidden = !list.length;
+  $("waiting").replaceChildren(...list.map(m => {
+    const li = el("li"), b = el("button", "", m.state === "running" ? "تابع التحليل" : "كمّل");
+    b.onclick = guard(() => open(m.id));
+    li.append(el("span", "", m.title), el("small", m.error ? "bad" : "soft", m.state === "running" ? "بيتحلل دلوقتي" : m.error ? "التحليل وقف بخطأ" : Object.keys(m.points).length ? `علّمت ${dots(Object.keys(m.points).length)}` : "مستني نقط الملعب"), b);
+    return li;
+  }));
+}
+function send(file) {
+  fail(); show("s-upload"); bar("s-upload", 0);
+  $("up-name").textContent = file.name; $("up-note").textContent = "";
+  const x = new XMLHttpRequest(), began = Date.now();  // fetch cannot tell how much was sent
+  const leave = e => { e.preventDefault(); };
+  const end = e => { removeEventListener("beforeunload", leave); $("file").value = ""; home().catch(() => {}).then(() => fail(e)); };
+  addEventListener("beforeunload", leave);
+  x.upload.onprogress = e => {
+    bar("s-upload", e.loaded / e.total);
+    const left = (Date.now() - began) / 1000 / e.loaded * (e.total - e.loaded);
+    $("up-note").textContent = e.loaded === e.total ? "بيتأكد إن الفيديو سليم." : `${size(e.loaded)} من ${size(e.total)}، فاضل ${minutes(left)}.`;
+  };
+  x.onload = async () => {
+    if (x.status !== 201) return end(Error(await reason(x.status, () => JSON.parse(x.responseText))));
+    removeEventListener("beforeunload", leave); $("file").value = "";
+    guard(open)(JSON.parse(x.responseText).id);
+  };
+  x.onerror = () => end(Error("الرفع وقف. اتأكد إن السيرفر شغال وإن الهارد فيه مساحة، وجرّب تاني."));
+  x.onabort = () => end();
+  $("up-stop").onclick = () => x.abort();
+  x.open("PUT", `/api/uploads?name=${encodeURIComponent(file.name)}`); x.send(file);
+}
+
+/* 2. The points */
+const key = i => marks[i].key;
+const pointAt = i => points[key(i)];
+function picture() { $("img").src = `/api/uploads/${match.id}/frame.jpg?t=${Math.round(match.length * (.1 + shot * .17 % .85))}`; }
+function pick(i) { on = i; draw(); }
+function next() {  // the next one in the list that is neither marked nor hidden
+  const order = [...marks.keys()], i = [...order.slice(on + 1), ...order.slice(0, on)].find(i => !pointAt(i) && !skipped.has(key(i)));
+  if (i !== undefined) on = i;
+}
+async function save() {
+  draw();
+  const mine = ++saving, id = match.id;
+  const f = await call(`/api/uploads/${id}/points`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ points }) });
+  if (mine === saving && match?.id === id) { fit = f; draw(); }  // an older answer is about older points
+}
+const keep = guard(save);
+function place(i, [x, y]) {
+  points[key(i)] = [Math.min(match.width, Math.max(0, x)), Math.min(match.height, Math.max(0, y))].map(v => Math.round(v * 10) / 10);
+  skipped.delete(key(i)); fit = { ...fit, ready: false };
+}
+function draw() {
+  const n = Object.keys(points).length, m = marks[on], set = !!points[m.key];
+  $("target").textContent = m.name;
+  $("hint").textContent = set ? "اسحبها بالماوس، أو حرّكها بالأسهم." : "دوس على مكانها في الصورة. العدسة بتكبّرلك المكان.";
+  $("skip").disabled = set; $("clear").disabled = !set;
+  $("pins").replaceChildren(...marks.flatMap((k, i) => {
+    const p = points[k.key]; if (!p) return [];
+    const e = el("div", `pin${i === on ? " on" : ""}${fit.suspect === k.key ? " wrong" : ""}`);
+    e.style.left = `${p[0] / match.width * 100}%`; e.style.top = `${p[1] / match.height * 100}%`; return [e];
+  }));
+  $("lines").replaceChildren(...(fit.lines || []).map(l => svg("polyline", { points: l.map(p => p.join()).join(" ") })));
+  [...$("map").querySelectorAll(".t")].forEach((g, i) => {
+    g.setAttribute("class", `t${pointAt(i) ? " set" : ""}${i === on ? " on" : ""}${fit.suspect === key(i) ? " wrong" : ""}`);
+    g.setAttribute("aria-pressed", i === on);
+  });
+  const bad = fit.suspect && marks.find(k => k.key === fit.suspect);
+  $("fit").className = bad ? "bad" : "";
+  $("fit").textContent = !n ? `لازم ${dots(least)} على الأقل.` : n < least ? `علّمت ${dots(n)}. لازم ${dots(least)} على الأقل.`
+    : fit.problem ? fit.problem
+    : bad ? `النقط مش راكبة على بعض. راجع: ${bad.name}.`
+    : fit.ready ? `علّمت ${dots(n)}. بص على الخطوط الصفرا: لو راكبة على خطوط الملعب، ابدأ. فرق بسيط عند الخط القريب عادي.`
+    : `علّمت ${dots(n)}. بيتحسب.`;
+  $("start").disabled = !fit.ready || n < least;
+}
+function where(e) {
+  const r = $("img").getBoundingClientRect();
+  return [(e.clientX - r.left) / r.width * match.width, (e.clientY - r.top) / r.height * match.height];
+}
+function loupe([x, y]) {  // two screen pixels for each pixel of the video
+  const c = $("loupe"), g = c.getContext("2d"), side = c.width / 2, box = $("photo").getBoundingClientRect();
+  g.fillStyle = "#000"; g.fillRect(0, 0, c.width, c.height); g.imageSmoothingEnabled = false;
+  g.drawImage($("img"), x - side / 2, y - side / 2, side, side, 0, 0, c.width, c.height);
+  g.strokeStyle = "#ffd60a"; g.lineWidth = 1; const m = c.width / 2;
+  g.beginPath(); g.moveTo(m, 0); g.lineTo(m, m - 8); g.moveTo(m, m + 8); g.lineTo(m, c.height); g.moveTo(0, m); g.lineTo(m - 8, m); g.moveTo(m + 8, m); g.lineTo(c.width, m); g.stroke();
+  c.hidden = false;
+  const px = x / match.width * box.width, py = y / match.height * box.height, w = c.offsetWidth;
+  c.style.left = `${Math.min(box.width - w, Math.max(0, px - w / 2))}px`;
+  c.style.top = `${py > w + 30 ? py - w - 30 : py + 30}px`;  // never under the finger
+}
+let held = null;
+$("photo").onpointerdown = e => {
+  if (e.button || !$("img").naturalWidth) return;
+  const [x, y] = where(e), r = $("img").getBoundingClientRect(), css = match.width / r.width;
+  const near = marks.map((_, i) => [i, pointAt(i) ? Math.hypot(pointAt(i)[0] - x, pointAt(i)[1] - y) / css : 1e9]).sort((a, b) => a[1] - b[1])[0];
+  // Close to a point: take hold of it. Elsewhere: put the asked point there, or move the chosen one.
+  // While a point is asked for, "close" is smaller: on a phone the points are 10 pixels apart.
+  const hold = near[1] < (pointAt(on) ? 14 : 6);
+  held = hold ? { i: near[0], from: [x - pointAt(near[0])[0], y - pointAt(near[0])[1]], fresh: false } : { i: on, from: [0, 0], fresh: !pointAt(on) };
+  on = held.i; held.moved = !hold;
+  if (held.moved) place(on, [x, y]);
+  $("photo").setPointerCapture(e.pointerId); draw(); loupe(pointAt(on));
+};
+$("photo").onpointermove = e => {
+  if (!$("img").naturalWidth) return;
+  const [x, y] = where(e);
+  if (!held) return e.pointerType === "mouse" ? loupe([x, y]) : null;
+  held.moved = true; place(held.i, [x - held.from[0], y - held.from[1]]); draw(); loupe(pointAt(held.i));
+};
+$("photo").onpointerup = e => {
+  if (!held) return;
+  const h = held; held = null;
+  if (e.pointerType !== "mouse") $("loupe").hidden = true;
+  if (!h.moved) return draw();
+  if (h.fresh) next();
+  keep();
+};
+$("photo").onpointercancel = () => { if (held) { held = null; keep(); } $("loupe").hidden = true; };
+$("photo").onpointerleave = () => { if (!held) $("loupe").hidden = true; };
+$("photo").onkeydown = e => {
+  const by = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key], p = pointAt(on);
+  if (!by || !p) return;
+  e.preventDefault(); const step = e.shiftKey ? 10 : 1;
+  place(on, [p[0] + by[0] * step, p[1] + by[1] * step]); draw(); loupe(pointAt(on));
+  clearTimeout(timer); timer = setTimeout(keep, 250);
+};
+$("skip").onclick = () => { skipped.add(key(on)); next(); draw(); };
+$("clear").onclick = () => { delete points[key(on)]; fit = {}; keep(); };
+$("other").onclick = () => { shot++; picture(); };
+$("img").onerror = () => fail(Error("اللقطة دي مافتحتش. جرّب لقطة تانية."));
+$("start").onclick = guard(async () => { clearTimeout(timer); await save(); if (!fit.ready) return; await call(`/api/uploads/${match.id}/start`, { method: "POST" }); await open(match.id); });
+$("del").onclick = guard(async () => {
+  if (!confirm(`تمسح "${match.title}" والفيديو بتاعه من البرنامج؟ الملف الأصلي عندك مش هيتأثر.`)) return;
+  clearTimeout(timer); await call(`/api/uploads/${match.id}`, { method: "DELETE" }); await home();
+});
+function map() {
+  const line = (d, extra) => svg("path", { d, class: "l", ...extra });
+  $("map").replaceChildren(line("M0 0H105V68H0ZM52.5 0V68M0 13.84H16.5V54.16H0M105 13.84H88.5V54.16H105M0 24.84H5.5V43.16H0M105 24.84H99.5V43.16H105"), svg("circle", { cx: 52.5, cy: 34, r: 9.15, class: "l" }),
+    ...marks.map((m, i) => {
+      const g = svg("g", { class: "t", tabindex: 0, role: "button", "aria-label": m.name });
+      g.append(svg("circle", { cx: m.x, cy: m.y, r: 4.5, class: "hit" }), svg("circle", { cx: m.x, cy: m.y, r: 1.9, class: "dot" }));
+      g.onclick = () => pick(i); g.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(i); } };
+      return g;
+    }));
+  const t = svg("text", { x: 52.5, y: 78 }); t.textContent = "الكاميرا في الناحية دي"; $("map").append(t);
+}
+
+/* 3. The analysis */
+function progress() {
+  const m = match, share = m.total ? m.done / m.total : 0;
+  $("run-step").textContent = { queued: "مستني ماتش تاني يخلص", detect: m.done ? "بيدوّر على اللعيبة" : "بيجهّز الموديل", cut: "بيقص المقاطع" }[m.step];
+  bar("s-run", share);
+  $("run-note").textContent = !m.total ? "" : `${Math.round(share * 100)}%` + (m.left_s != null ? `، فاضل ${minutes(m.left_s)}` : "") + (m.step === "detect" ? ". القص بييجي بعدها." : ".");
+}
+async function follow() {
+  const id = match.id;
+  try { const m = await call(`/api/uploads/${id}`); if (match?.id !== id) return; match = m; fail(); }
+  catch (e) { fail(e); timer = setTimeout(follow, 3000); return; }
+  if (match.state !== "running") return guard(open)(id);
+  progress(); timer = setTimeout(follow, 1000);
+}
+$("run-stop").onclick = guard(async () => {
+  if (!confirm("توقف التحليل؟ لو بدأته تاني هيبدأ من الأول.")) return;
+  $("run-stop").disabled = true; await call(`/api/uploads/${match.id}/cancel`, { method: "POST" });
+});
+
+async function open(id) {
+  clearTimeout(timer); match = await call(`/api/uploads/${id}`);
+  history.replaceState(null, "", `/new?id=${id}`); $("title").textContent = match.title;
+  if (match.state === "done") { $("see").href = `/review?match=${id}`; return show("s-done"); }
+  if (match.state === "running") { show("s-run"); $("run-stop").disabled = false; progress(); timer = setTimeout(follow, 1000); return; }
+  points = { ...match.points }; fit = {}; skipped = new Set(); shot = 0;
+  on = Math.max(0, marks.findIndex(m => !points[m.key]));
+  $("lines").setAttribute("viewBox", `0 0 ${match.width} ${match.height}`);
+  $("img").width = match.width; $("img").height = match.height;
+  $("img").style.height = "auto"; $("img").style.width = "auto";
+  show("s-points"); picture(); draw();
+  if (match.error) fail(Error(`التحليل وقف: ${match.error}`));
+  if (Object.keys(points).length) await save();
+}
+
+$("file").onchange = () => $("file").files[0] && send($("file").files[0]);
+$("back").onclick = e => { e.preventDefault(); guard(home)(); };
+for (const t of ["dragover", "dragleave", "drop"]) $("drop").addEventListener(t, e => { e.preventDefault(); $("drop").classList.toggle("over", t === "dragover"); if (t === "drop" && e.dataTransfer.files[0]) send(e.dataTransfer.files[0]); });
+guard(async () => {
+  const l = await call("/api/landmarks"); marks = l.points; least = l.min; map();
+  const id = new URLSearchParams(location.search).get("id");
+  if (id) await open(id); else await home();
+})();
+}
+</script>
+</body>
+</html>
