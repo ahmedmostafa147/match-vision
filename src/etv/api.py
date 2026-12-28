@@ -18,7 +18,7 @@ import cv2
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse, Response, StreamingResponse
 
-from etv import pipeline, referee, review, uploads
+from etv import offside_api, pipeline, review, uploads
 from etv.players import gpu
 
 UPLOADS = Path("data/uploads")
@@ -29,7 +29,7 @@ MAX_JOBS = 20  # finished jobs kept in memory
 app = FastAPI(title="Egyptian Traffic Vision")
 app.include_router(review.router)
 app.include_router(uploads.router)
-app.include_router(referee.router)
+app.include_router(offside_api.router)
 
 
 @dataclass

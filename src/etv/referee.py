@@ -7,55 +7,26 @@ moment     the marks are followed to the pictures just before and after; the ans
 ball       behind the ball nobody is offside
 second     another person marks the same picture without seeing the first answer
 
-A side is named only when no check objects. Pictures stay in the memory of this computer.
+A side is named only when no check objects. There is no server and no model in this file: the local
+server (offside_api.py) and the public page, where it runs inside the browser, both use it.
 """
-import threading
-import uuid
-from collections import OrderedDict
 from dataclasses import dataclass
-from functools import cache
-from pathlib import Path
 
 import cv2
 import numpy as np
-from fastapi import APIRouter, HTTPException, Request
-from fastapi.responses import FileResponse
 from pydantic import BaseModel
-from starlette.concurrency import run_in_threadpool
 
 from etv.offside import CLICK, Marks, Player, judge
 from etv.paint import snap
 
 PAINT = 0.5  # pixels, usual mistake of a line that was moved onto the paint
 ALIKE = 0.6  # correlation, 1 is the same: below it a player is not taken for the same one
-KEEP = 12  # pictures in memory
-MAX_BYTES = 40 * 1024 * 1024
-
-router = APIRouter()
-yolo_lock = threading.Lock()
 
 
 @dataclass
 class Picture:
     image: np.ndarray
     people: np.ndarray  # boxes, x1 y1 x2 y2
-
-
-pictures: OrderedDict[str, Picture] = OrderedDict()
-
-
-@cache
-def yolo():
-    from ultralytics import YOLO
-    return YOLO("models/yolo11n.pt")
-
-
-def find_people(image: np.ndarray) -> np.ndarray:
-    """On the CPU, so that it also works while the graphics card is busy with a match."""
-    with yolo_lock:
-        found = yolo().predict(image, imgsz=1920, conf=0.15, classes=[0], device="cpu",
-                               max_det=100, verbose=False)[0]
-    return found.boxes.xyxy.cpu().numpy().astype(float)
 
 
 # ---- lines -------------------------------------------------------------------------------
@@ -92,25 +63,43 @@ def box_of(people: np.ndarray, player: Player) -> int | None:
     return int(away.argmin()) if inside.any() else None
 
 
+def ahead_of(point: tuple[float, float], goal: str, vanish: np.ndarray, x, y) -> np.ndarray:
+    """How far places in the picture are past the offside line of a point, toward the goal."""
+    line = np.cross(vanish, [*point, 1])
+    return (-1 if goal == "left" else 1) * (x + (line[1] * y + line[2]) / line[0])
+
+
+def edges(people: np.ndarray, goal: str) -> np.ndarray:
+    """The side of each person's box that is nearest to the goal."""
+    return people[:, 0 if goal == "left" else 2]
+
+
 def nearer_to_goal(people: np.ndarray, marks: Marks, vanish: np.ndarray) -> list[int]:
-    """Everybody who may be nearer to the goal than the marked defender."""
-    toward = -1 if marks.goal == "left" else 1
-
-    def ahead_of(point: tuple[float, float], x: np.ndarray, y: np.ndarray) -> np.ndarray:
-        line = np.cross(vanish, [*point, 1])
-        return toward * (x + (line[1] * y + line[2]) / line[0])
-
+    """Everybody who may be nearer to the goal than the marked defender, the nearest first."""
     if not len(people):
         return []
-    edge = people[:, 0 if toward < 0 else 2]  # the side of the box that is nearest to the goal
-    near = ahead_of((marks.defender.part[0], marks.defender.ground), edge, people[:, 3]) > 0
+    defender = marks.defender.part[0], marks.defender.ground
+    past = ahead_of(defender, marks.goal, vanish, edges(people, marks.goal), people[:, 3])
+    near = past > 0
     for line in marks.lines:
         if line.metres == 0:  # behind the goal line: photographers and substitutes
             middle, wide = people[:, [0, 2]].mean(1), people[:, 2] - people[:, 0]
-            near &= ahead_of(line.points[0], middle, people[:, 3]) < wide
+            near &= ahead_of(line.points[0], marks.goal, vanish, middle, people[:, 3]) < wide
     near[[i for i in (box_of(people, marks.defender), box_of(people, marks.attacker))
           if i is not None]] = False
-    return np.flatnonzero(near).tolist()
+    return [int(i) for i in np.argsort(-past) if near[i]]
+
+
+def level(marks: Marks, sigma: list[float], box: np.ndarray) -> bool:
+    """Is this opponent level with the marked defender, and is the answer the same with both?
+
+    Two defenders often stand in one line. Then it does not matter which of them was marked.
+    """
+    foot = float(box[3])
+    middle, edge = (Player(part=(float(x), foot), ground=foot)
+                    for x in (box[[0, 2]].mean(), edges(box[None], marks.goal)[0]))
+    return (judge(marks.model_copy(update={"attacker": middle}), sigma)["verdict"] == "close"
+            and judge(marks.model_copy(update={"defender": edge}), sigma)["verdict"] == judge(marks, sigma)["verdict"])
 
 
 # ---- moment ------------------------------------------------------------------------------
@@ -239,8 +228,11 @@ def decide(case: Case, picture: Picture, before: np.ndarray | None = None,
     # defender
     near = nearer_to_goal(picture.people, marks, np.array(result["vanish"]))
     unknown = [i for i in near if i not in case.theirs]
-    opponents = sum(case.theirs.get(i, False) for i in near) + case.hidden
-    if opponents > 1:
+    ours = [i for i in near if case.theirs.get(i)]
+    opponents = len(ours) + case.hidden
+    if opponents > 1 and not unknown and level(marks, sigma, picture.people[ours[1 - case.hidden]]):
+        check("defender", "ok", "فيه مدافع تاني على نفس الخط تقريبًا، والحكم واحد مع الاتنين.")
+    elif opponents > 1:
         check("defender", "bad", f"فيه {opponents} من الدفاع أقرب للمرمى منه، فهو مش آخر تاني لاعب. علّم اللي قبله.")
     elif unknown:
         check("defender", "ask", "فيه ناس أقرب للمرمى من المدافع. مين فيهم من الدفاع أو الحارس؟")
@@ -315,40 +307,3 @@ def decide(case: Case, picture: Picture, before: np.ndarray | None = None,
     return result | {"verdict": verdict, "checks": checks,
                      "marked": [l.points for l in marks.lines],
                      "people": [{"id": i, "box": picture.people[i].round(1).tolist()} for i in near]}
-
-
-# ---- HTTP --------------------------------------------------------------------------------
-
-@router.get("/offside", include_in_schema=False)
-def page() -> FileResponse:
-    return FileResponse(Path(__file__).with_name("offside.html"))
-
-
-@router.post("/api/offside/picture")
-async def add_picture(request: Request, people: bool = True) -> dict:
-    """Body: the image file itself. It is kept in memory only, and never leaves this computer."""
-    data = bytearray()
-    async for part in request.stream():
-        data += part
-        if len(data) > MAX_BYTES:
-            raise HTTPException(413, "الصورة كبيرة أوي")
-    image = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_COLOR) if data else None
-    if image is None:
-        raise HTTPException(422, "الملف ده مش صورة")
-    boxes = await run_in_threadpool(find_people, image) if people else np.zeros((0, 4))
-    key = uuid.uuid4().hex
-    pictures[key] = Picture(image, boxes)
-    while len(pictures) > KEEP:
-        pictures.popitem(last=False)
-    return {"id": key, "people": len(boxes)}
-
-
-@router.post("/api/offside")
-def offside(case: Case) -> dict:
-    found = [pictures.get(i) if i else None for i in (case.picture, case.before, case.after)]
-    if found[0] is None:
-        raise HTTPException(404, "الصورة مش موجودة. حطها تاني")
-    try:
-        return decide(case, found[0], *(p.image if p else None for p in found[1:]))
-    except ValueError as exc:
-        raise HTTPException(422, str(exc)) from None

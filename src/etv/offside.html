@@ -53,7 +53,7 @@ video { display: block; width: 100%; max-height: 66vh; background: #000; border-
 #ask { font-size: 22px; font-weight: 600; margin-bottom: 4px; min-height: 1.6em; }
 #verdict { font-size: 26px; line-height: 1.3; font-weight: 700; margin-bottom: 6px; }
 label.text { display: block; margin-bottom: 14px; } label.text input { width: 100%; margin-top: 4px; }
-@media (max-width: 800px) { h1 { flex-basis: 100%; } .work { grid-template-columns: minmax(0, 1fr); gap: 20px; } #loupe { width: 130px; height: 130px; } }
+@media (max-width: 800px) { h1 { flex-basis: 100%; } .work { grid-template-columns: minmax(0, 1fr); gap: 20px; } .answered > :last-child { order: -1; } #loupe { width: 130px; height: 130px; } }
 </style>
 </head>
 <body>
@@ -64,11 +64,13 @@ label.text { display: block; margin-bottom: 14px; } label.text input { width: 10
     <a class="button" href="/review">مراجعة المقاطع</a>
   </header>
   <p id="error" class="bad" role="alert" hidden></p>
+  <p id="busy" class="soft" role="status" hidden></p>
 
   <section id="s-file">
     <label id="drop"><input type="file" id="file" accept="image/*,video/*">
       <b>اختار صورة أو فيديو اللقطة، أو اسحبها هنا</b>
       <span class="soft">تقدر كمان تاخد Screenshot وتلزقها بـ Ctrl+V. الصورة بتفضل على جهازك.</span></label>
+    <div class="row" style="margin-top:16px"><button id="example" class="main" hidden>جرّب بلقطة جاهزة</button></div>
     <p class="soft" style="margin-top:16px">محتاجين لقطة من جنب الملعب لحظة خروج التمريرة، وباين فيها خطين من دول: خط المرمى، خط الـ 6 ياردة، خط منطقة الجزاء.</p>
   </section>
 
@@ -86,6 +88,7 @@ label.text { display: block; margin-bottom: 14px; } label.text input { width: 10
     <div id="photo" tabindex="0" role="application" aria-label="اللقطة. الأسهم بتحرّك النقطة المختارة.">
       <canvas id="view"></canvas><canvas id="loupe" width="180" height="180" hidden></canvas>
     </div>
+    <p id="about" hidden>اللقطة دي متعلّمة جاهزة. الأزرق بيهاجم، والفاتح والحارس الأحمر بيدافعوا. جاوب على السؤال اللي تحت، أو اسحب أي نقطة وشوف الحكم بيتغيّر. <span class="soft">من ماتش طلبة في داتا SoccerTrack v2 (Scott وآخرين، CC BY 4.0) بعد فرد انحناء العدسة، ومش لحظة تمريرة حقيقية.</span></p>
     <div class="work">
       <div>
         <p id="ask" role="status"></p>
@@ -118,6 +121,19 @@ const KINDS = [["16.5", "خط منطقة الجزاء"], ["5.5", "خط الـ 6 
 const BLUE = "#4db5ff", RED = "#ff5b4d", YELLOW = "#ffd60a";
 const WORDS = { offside: ["تسلل", RED], onside: ["مفيش تسلل", "#35c98a"], close: ["قريبة أوي، الصورة دي ما تكفيش", YELLOW],
   wrong: ["راجع التعليم الأول", RED], ask: ["ناقص إجابة منك", YELLOW] };
+const engine = globalThis.engine ?? {  // the local server; the public page brings its own, inside the browser
+  async picture(canvas, people) {
+    const blob = await new Promise(done => canvas.toBlob(done, "image/png"));
+    const r = await fetch(`/api/offside/picture?people=${people}`, { method: "POST", body: blob });
+    if (!r.ok) throw new Error((await r.json()).detail);
+    return (await r.json()).id;
+  },
+  async judge(body) {
+    const r = await fetch("/api/offside", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    return { ok: r.ok, data: await r.json() };
+  },
+};
+engine.onstate = text => { $("busy").textContent = text; $("busy").hidden = !text; };
 const picture = document.createElement("canvas");
 let steps, on, goal, result, asked = 0, timer, held, sent = {}, theirs, hidden, first;
 const final = () => result && ["offside", "onside", "close"].includes(result.verdict);
@@ -135,29 +151,40 @@ function load(file) {
     $("video").src = url; return show("s-video");
   }
   $("video").removeAttribute("src");
-  const i = new Image();
-  i.onload = () => { keep(i, i.naturalWidth, i.naturalHeight); sent = { picture: send(picture, true) }; URL.revokeObjectURL(url); };
-  i.onerror = () => fail("الملف ده مش صورة ولا فيديو.");
-  i.src = url;
+  open(url).then(c => { if (keep(c)) sent = { picture: send(c, true) }; }, () => fail("الملف ده مش صورة ولا فيديو.")).finally(() => URL.revokeObjectURL(url));
 }
-async function send(canvas, people) {  // to this computer's own server, which keeps it in memory only
-  const blob = await new Promise(done => canvas.toBlob(done, "image/png"));
-  const r = await fetch(`/api/offside/picture?people=${people}`, { method: "POST", body: blob });
-  if (!r.ok) throw new Error((await r.json()).detail);
-  return (await r.json()).id;
+function send(canvas, people) {
+  const id = engine.picture(canvas, people); id.catch(() => {});  // met where the answer is asked for
+  return id;
+}
+function copy(source, w, h) {  // no larger than the engine can take
+  const c = document.createElement("canvas"), k = Math.min(1, (engine.most ?? Infinity) / Math.max(w, h));
+  c.width = Math.round(w * k); c.height = Math.round(h * k); const g = c.getContext("2d"); g.imageSmoothingQuality = "high";
+  g.drawImage(source, 0, 0, c.width, c.height); return c;
+}
+const open = src => new Promise((done, failed) => { const i = new Image(); i.onload = () => done(copy(i, i.naturalWidth, i.naturalHeight)); i.onerror = failed; i.src = src; });
+async function example() {  // a shot that is already marked, for a visitor without one
+  fail();
+  try {
+    const at = engine.example, [m, now, before, after] = await Promise.all([fetch(at + "marks.json").then(r => r.json()), ...["now", "before", "after"].map(n => open(`${at}${n}.jpg`))]);
+    $("video").removeAttribute("src"); keep(now); goal = m.goal; $("about").hidden = false;
+    for (const s of steps) { const p = s.who ? m[s.who] : m.lines[s.kind]; if (p) s.points = p; }
+    on = steps.findIndex(s => s.who === "attacker");
+    sent = { picture: send(now, true), before: send(before, false), after: send(after, false) }; draw(); compute();
+  } catch { fail("اللقطة الجاهزة ما فتحتش. اتأكد من النت."); }
 }
 async function take() {  // the picture, and the ones just before and after it to check the moment
   const v = $("video"), at = v.currentTime;
   if (v.readyState < 2) return fail("استنى الفيديو يفتح.");
   v.pause(); $("take").disabled = true;
   const shot = time => new Promise(done => {
-    const c = document.createElement("canvas"), grab = () => { c.width = v.videoWidth; c.height = v.videoHeight; c.getContext("2d").drawImage(v, 0, 0); done(c); };
+    const grab = () => done(copy(v, v.videoWidth, v.videoHeight));
     if (Math.abs(v.currentTime - time) < 1e-4) return grab();
     v.addEventListener("seeked", () => requestAnimationFrame(grab), { once: true }); v.currentTime = time;
   });
   const now = await shot(at), before = at >= 0.04 ? await shot(at - 0.04) : null, after = at + 0.04 < v.duration ? await shot(at + 0.04) : null;
   v.currentTime = at; $("take").disabled = false;
-  if (!keep(now, now.width, now.height)) return;
+  if (!keep(now)) return;
   sent = { picture: send(now, true), before: before && send(before, false), after: after && send(after, false) };
 }
 function blank() {
@@ -166,10 +193,11 @@ function blank() {
     { who: "defender", name: "المدافع", need: 2, points: [] }, { who: "attacker", name: "المهاجم", need: 2, points: [] },
     { who: "ball", name: "الكورة", need: 2, optional: true, points: [] }];
 }
-function keep(source, w, h) {
+function keep(source) {
+  const w = source.width, h = source.height;
   if (w < 400 || h < 150) return fail("الصورة صغيرة أوي. جرّب لقطة أوضح.");
   picture.width = $("view").width = w; picture.height = $("view").height = h;
-  picture.getContext("2d").drawImage(source, 0, 0, w, h);
+  picture.getContext("2d").drawImage(source, 0, 0); $("about").hidden = true;
   steps = blank(); on = 0; goal = null; result = null; theirs = {}; hidden = false; first = null;
   show("s-mark"); draw(); return true;
 }
@@ -200,9 +228,8 @@ async function compute() {
   let r, data;
   try {
     const [picture, before, after] = await Promise.all([sent.picture, sent.before, sent.after]);
-    r = await fetch("/api/offside", { method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ picture, before, after, marks: first ? first.marks : m, second: first ? m : null, ball: (first ? first.marks : m).ball, theirs, hidden }) });
-    data = await r.json();
+    r = await engine.judge({ picture, before, after, marks: first ? first.marks : m, second: first ? m : null, ball: (first ? first.marks : m).ball, theirs, hidden });
+    data = r.data;
   } catch (e) { return fail(e instanceof TypeError ? "السيرفر مش بيرد. اتأكد إنه شغال." : e.message); }
   if (mine !== asked) return;
   result = r.ok ? data : null; fail(r.ok ? "" : typeof data.detail === "string" ? data.detail : "النقط دي مش مظبوطة. راجعها."); draw();
@@ -229,19 +256,21 @@ function paint(g, scale) {  // the lines and the players, on a picture drawn fro
 function draw() {
   const g = $("view").getContext("2d"), scale = picture.width / ($("view").getBoundingClientRect().width || picture.width);
   g.drawImage(picture, 0, 0); paint(g, scale);
-  const tags = [];
-  result?.people.forEach((p, i) => {  // everybody nearer to the goal than the defender
-    const [x1, y1, x2, y2] = p.box; g.lineWidth = 2 * scale; g.strokeStyle = "#fff"; g.strokeRect(x1, y1, x2 - x1, y2 - y1);
-    g.font = `700 ${16 * scale}px sans-serif`; let x = x1, y = y1 > 20 * scale ? y1 - 20 * scale : y2;
-    while (tags.some(t => Math.abs(t[0] - x) < 18 * scale && Math.abs(t[1] - y) < 20 * scale)) x += 19 * scale;  // two people close together
-    tags.push([x, y]); g.fillStyle = "#000"; g.fillRect(x, y, 18 * scale, 20 * scale); g.fillStyle = "#fff"; g.textAlign = "left"; g.fillText(i + 1, x + 4 * scale, y + 16 * scale);
-  });
   const straight = result && !first ? [...result.marked] : null;  // as moved onto the paint
   steps.forEach((s, i) => {
     const colour = s.who === "attacker" ? RED : s.who === "ball" ? "#fff" : s.who ? BLUE : YELLOW;
     if (!s.who && full(s)) { g.strokeStyle = colour + "b0"; g.lineWidth = 1.5 * scale; const [a, b] = straight?.shift() ?? s.points; g.beginPath(); g.moveTo(...a); g.lineTo(...b); g.stroke(); }
     if (final() && !first && s.who && s.who !== "ball") return;
     for (const p of s.points) { g.strokeStyle = "#000"; g.lineWidth = 4 * scale; g.beginPath(); g.arc(...p, (i === on ? 7 : 5) * scale, 0, 7); g.stroke(); g.strokeStyle = colour; g.lineWidth = 2 * scale; g.stroke(); }
+  });
+  const tags = [];
+  // Everybody nearer to the goal than the defender. From left to right, so that the numbers of two
+  // people close together stand in the same order as the people.
+  (result?.people ?? []).map((p, i) => [p, i]).sort((a, b) => a[0].box[0] - b[0].box[0]).forEach(([p, i]) => {
+    const [x1, y1, x2, y2] = p.box; g.lineWidth = 2 * scale; g.strokeStyle = "#fff"; g.strokeRect(x1, y1, x2 - x1, y2 - y1);
+    g.font = `700 ${16 * scale}px sans-serif`; let x = x1, y = y1 > 20 * scale ? y1 - 20 * scale : y2;
+    while (tags.some(t => Math.abs(t[0] - x) < 18 * scale && Math.abs(t[1] - y) < 20 * scale)) x += 19 * scale;  // two people close together
+    tags.push([x, y]); g.fillStyle = "#000"; g.fillRect(x, y, 18 * scale, 20 * scale); g.fillStyle = "#fff"; g.textAlign = "left"; g.fillText(i + 1, x + 4 * scale, y + 16 * scale);
   });
   const s = steps[on], n = s.points.length;
   $("ask").textContent = full(s) ? label(s) : s.who ? (n ? `${s.name}: الأرض تحت النقطة دي بالظبط` : s.who === "ball" ? "الكورة: أقرب حافة منها للمرمى" : `${s.name}: أقرب جزء من جسمه للمرمى`) : `${label(s)}: ${n ? "نقطة تانية بعيدة عليه" : "دوس على أي نقطة عليه"}`;
@@ -279,6 +308,7 @@ function draw() {
   }
   $("other").hidden = !(final() || first); $("second").textContent = first ? "إلغاء التعليم التاني" : "خلّي حد تاني يعلّم";
   $("verdict").textContent = result ? WORDS[result.verdict][0] : marked && !goal ? "ناقص تختار مكان المرمى" : "";
+  document.querySelector(".work").classList.toggle("answered", !!result);  // on a phone the answer comes first
   $("why").textContent = reason(); $("post").hidden = !final();
 }
 const where = e => { const r = $("view").getBoundingClientRect(); return [(e.clientX - r.left) / r.width * picture.width, (e.clientY - r.top) / r.height * picture.height]; };
@@ -356,7 +386,7 @@ $("save").onclick = () => post().toBlob(b => {
 $("file").onchange = () => { load($("file").files[0]); $("file").value = ""; };
 $("again").onclick = () => { fail(); show($("video").src && !$("s-mark").hidden ? "s-video" : "s-file"); };
 for (const b of document.querySelectorAll("[data-by]")) b.onclick = () => { $("video").pause(); $("video").currentTime = Math.max(0, $("video").currentTime + Number(b.dataset.by)); };
-$("take").onclick = take;
+$("take").onclick = take; $("example").hidden = !engine.example; $("example").onclick = example;
 $("second").onclick = () => {  // the first marks and answer stay hidden until the second ones are complete
   if (first) { steps = first.steps; first = null; on = 0; return compute(); }
   first = { steps, marks: marks() }; const kinds = steps.filter(s => !s.who).map(s => s.kind);

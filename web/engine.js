@@ -1,0 +1,28 @@
+// What offside.html asks instead of the local server: see worker.js.
+{
+  const waiting = new Map();
+  let worker, count = 0;
+  const TEXT = { loading: "بنجهّز البرنامج على جهازك (حوالي 40 ميجا، أول مرة بس). كمّل تعليم عادي.",
+    people: "YOLO بيدوّر على اللاعيبة. كمّل تعليم عادي.", ready: "" };
+  const ask = (job, value, move = []) => new Promise((done, failed) => {
+    if (!worker) {
+      worker = new Worker("worker.js");
+      worker.onmessage = ({ data }) => {
+        if (data.state) return engine.onstate?.(TEXT[data.state]);
+        const w = waiting.get(data.n); waiting.delete(data.n);
+        if (!("error" in data)) return w.done(data.result);
+        console.error(data.error); w.failed(new Error("البرنامج ما اشتغلش على المتصفح ده. جرّب Chrome على الكمبيوتر، واتأكد من النت."));
+      };
+    }
+    waiting.set(++count, { done, failed }); worker.postMessage({ n: count, job, value }, move);
+  });
+  globalThis.engine = {
+    most: 1920,  // pixels, the size the checks were measured on
+    async picture(canvas, people) {
+      const { width, height } = canvas, { data } = canvas.getContext("2d").getImageData(0, 0, width, height);
+      return ask("picture", { id: crypto.getRandomValues(new Uint32Array(2)).join("-"), pixels: data, width, height, people }, [data.buffer]);
+    },
+    judge: async body => ask("judge", JSON.stringify(body)),
+    example: "example/",
+  };
+}

@@ -1,10 +1,9 @@
 import cv2
 import numpy as np
 import pytest
-from fastapi.testclient import TestClient
 from test_offside import camera, marks
 
-from etv import api, referee
+from etv import referee
 from etv.offside import Marks, Player
 from etv.paint import snap
 
@@ -100,6 +99,15 @@ def test_the_marked_defender_must_be_the_second_last(grass):
     assert decide(grass, (DEFENDER, ATTACKER), theirs={}, hidden=True)[0]["verdict"] == "offside"
 
 
+def test_two_defenders_in_one_line_are_as_good_as_one(grass):
+    beside = (KEEPER, box(8.95, 45), DEFENDER, box(6, 40))
+    r, states = decide(grass, beside, attacker=6, theirs={0: True, 1: True})
+    assert (r["verdict"], states["defender"]) == ("offside", "ok")
+    # between the two of them nobody can tell, so it is not allowed when the answer hangs on it
+    beside = (KEEPER, box(8.95, 45), DEFENDER, box(8.6, 40))
+    assert decide(grass, beside, attacker=8.6, theirs={0: True, 1: True})[0]["verdict"] in ("close", "wrong")
+
+
 def test_people_behind_the_goal_line_are_not_asked_about(grass):
     assert [p["id"] for p in decide(grass, (KEEPER, DEFENDER, ATTACKER, box(-4, 30)))[0]["people"]] == [0]
 
@@ -143,25 +151,3 @@ def test_a_cut_to_another_camera_is_not_followed(grass):
     other = np.random.default_rng(9).integers(0, 255, grass.shape, dtype=np.uint8)
     r, states = decide(players(grass), before=other, after=other)
     assert states["moment"] == "none" and r["verdict"] == "offside"
-
-
-@pytest.fixture
-def client(monkeypatch):
-    monkeypatch.setattr(referee, "find_people", lambda image: np.array([KEEPER, DEFENDER, ATTACKER]))
-    return TestClient(api.app)
-
-
-def test_over_http(client, grass):
-    assert client.get("/offside").status_code == 200
-    assert client.post("/api/offside/picture", content=b"not a picture").status_code == 422
-    assert client.post("/api/offside/picture", content=b"").status_code == 422
-    added = client.post("/api/offside/picture", content=cv2.imencode(".png", grass)[1].tobytes()).json()
-    assert added["people"] == 3
-    r = client.post("/api/offside", json={"marks": marks(), "picture": added["id"], "theirs": {"0": True}})
-    assert r.json()["verdict"] == "offside", r.text
-    assert client.post("/api/offside", json={"marks": marks(), "picture": "gone"}).status_code == 404
-    swapped = marks() | {"goal": "right"}
-    assert client.post("/api/offside", json={"marks": swapped, "picture": added["id"]}).status_code == 422
-    for _ in range(referee.KEEP):
-        client.post("/api/offside/picture?people=false", content=cv2.imencode(".png", grass[:300, :300])[1].tobytes())
-    assert len(referee.pictures) == referee.KEEP and added["id"] not in referee.pictures

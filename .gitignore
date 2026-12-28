@@ -16,3 +16,6 @@ wandb/
 /bus.jpg
 data/uploads/
 data/matches/
+
+# built by tools/build_site.py
+site/

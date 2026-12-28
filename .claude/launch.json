@@ -4,8 +4,23 @@
     {
       "name": "etv",
       "runtimeExecutable": ".venv\\Scripts\\python.exe",
-      "runtimeArgs": ["-m", "uvicorn", "etv.api:app", "--app-dir", "src"],
+      "runtimeArgs": [
+        "-m",
+        "uvicorn",
+        "etv.api:app",
+        "--app-dir",
+        "src"
+      ],
       "port": 8000
+    },
+    {
+      "name": "site",
+      "runtimeExecutable": ".venv\\Scripts\\python.exe",
+      "runtimeArgs": [
+        "tools\\build_site.py",
+        "--serve"
+      ],
+      "port": 8100
     }
   ]
 }

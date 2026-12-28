@@ -1,0 +1,73 @@
+"""The marked shot of the public page: web/example. From match 118575 (SoccerTrack v2, CC BY 4.0).
+
+The panorama bends lines. The straight picture of evaluate_offside.py makes players lean, so it
+is turned back to how the camera saw them: a projective change, which keeps lines straight.
+"""
+import json
+import sys
+from pathlib import Path
+
+import cv2
+import numpy as np
+
+sys.path.insert(0, str(Path(__file__).parent))
+import evaluate_offside as e  # noqa: E402
+from etv import referee  # noqa: E402
+from etv.offside import Marks  # noqa: E402
+from etv.offside_api import find_people  # noqa: E402
+
+SECOND, OUT = 1856.0, Path("web/example")
+W, H = 1280, 600
+
+
+def main() -> None:
+    box = e.Box("left")
+    corners = [(0, 14), (0, 53), (16.5, 14), (16.5, 53)]
+    grid = np.array([(x, y) for x in np.linspace(0, 16.5, 12) for y in np.linspace(14, 53, 20)])
+    flat = box.pixels(grid)
+    pano = np.stack([cv2.remap(m, *flat.T.astype(np.float32)[:, None], cv2.INTER_LINEAR)[0] for m in box.straight], 1)
+    left, scale = pano.min(0) + [232, -45], 2.1  # the part of the panorama to show, and its size
+    seen = (pano - left) * scale
+    turn = cv2.findHomography(flat, seen)[0]  # straight picture -> this picture
+    at = e.project(turn, flat)
+    terms = lambda q: np.stack([(q[..., 0] / W) ** i * (q[..., 1] / H) ** j for i in range(4) for j in range(4 - i)], -1)  # noqa: E731
+    bend = np.linalg.lstsq(terms(at), seen - at, rcond=None)[0]
+    print(f"lens took {np.abs(seen - at).max():.1f} px at most; the correction leaves {np.abs(terms(at) @ bend - seen + at).max():.2f} px")
+    x, y = np.meshgrid(np.arange(W, dtype=float), np.arange(H, dtype=float))
+    q = np.stack([x, y], -1)
+    source = ((q + (terms(q) @ bend).clip(-12, 12)) / scale + left).astype(np.float32)
+    ground = box.h @ np.linalg.inv(turn)  # this picture -> metres
+    images = {n: cv2.remap(box.frame(SECOND + d), source[..., 0], source[..., 1], cv2.INTER_CUBIC)
+              for n, d in (("before", -.04), ("now", 0), ("after", .04))}
+    OUT.mkdir(parents=True, exist_ok=True)
+    for name, image in images.items():
+        cv2.imwrite(str(OUT / f"{name}.jpg"), image, [cv2.IMWRITE_JPEG_QUALITY, 92])
+    now = cv2.imread(str(OUT / "now.jpg"))
+    # marked as a visitor would: whole pixels, and the feet by eye on the enlarged picture
+    spot = lambda x, y: [[x, y], [x, y]]  # noqa: E731
+    marks = {"goal": "left", "defender": spot(806, 267), "attacker": spot(647, 290),
+             "lines": {str(m): e.project(np.linalg.inv(ground), [(m, a), (m, b)]).round().tolist()
+                       for m, a, b in ((16.5, 17, 48), (5.5, 26, 42), (0, 17, 40))}}
+    (OUT / "marks.json").write_text(json.dumps(marks), encoding="utf8")
+
+    player = lambda who: {"part": marks[who][0], "ground": marks[who][1][1]}  # noqa: E731
+    case = referee.Case(picture="", marks=Marks(
+        goal="left", defender=player("defender"), attacker=player("attacker"),
+        lines=[{"points": p, "metres": float(m)} for m, p in marks["lines"].items()]))
+    shot = referee.Picture(now, find_people(now))
+    around = [cv2.imread(str(OUT / f"{n}.jpg")) for n in ("before", "after")]
+    r = referee.decide(case, shot, *around)
+    d, a = e.project(ground, [marks["defender"][0], marks["attacker"][0]])
+    print(f"true gap {d[0] - a[0]:.2f} m; the page says {r['verdict']}, {r['gap']} m, margin {r['margin']}")
+    for p in r["people"]:
+        x1, _, x2, y2 = p["box"]
+        print(p, "metres", e.project(ground, [((x1 + x2) / 2, y2)])[0].round(1).tolist())
+    ids = [p["id"] for p in r["people"]]
+    whites = {i for i in ids if abs(shot.people[i][0] - 230) < 15 or abs(shot.people[i][0] - 568) < 12}  # keeper, defender
+    case.theirs = {i: i in whites for i in ids}
+    r = referee.decide(case, shot, *around)
+    print("answered:", r["verdict"], r["gap"], r["margin"], [(c["name"], c["state"], c["text"]) for c in r["checks"]])
+
+
+if __name__ == "__main__":
+    main()

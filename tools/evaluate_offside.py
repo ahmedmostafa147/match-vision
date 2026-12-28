@@ -19,6 +19,7 @@ from scipy.optimize import least_squares
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from etv import referee  # noqa: E402
 from etv.offside import Line, Marks, Player, judge  # noqa: E402
+from etv.offside_api import find_people  # noqa: E402
 from etv.paint import snap  # noqa: E402
 
 ROOT = Path("data/raw/soccertrack_v2")
@@ -300,7 +301,7 @@ def people(pictures=10) -> None:
             if p is None or sum(box.near(x, y) for _, x, y in p) < 5:
                 continue
             image = box.upright(s)
-            found = referee.find_people(image)
+            found = find_people(image)
             for a in found.astype(int):
                 cv2.rectangle(image, tuple(a[:2]), tuple(a[2:]), (0, 255, 255), 1)
             cv2.putText(image, f"{s} s, {len(found)} found", (700, image.shape[0] - 15), 0, 1.2, (255, 255, 255), 2)
@@ -320,7 +321,7 @@ def moment(tries=40) -> None:
     for n in range(tries):
         box, s = both[n % 2], rng.uniform(60, 2600)
         first, second = box.image(box.frame(s)), box.image(box.frame(s + .04))
-        a = referee.Picture(first, referee.find_people(first))
+        a = referee.Picture(first, find_people(first))
         inside = [b for b in a.people if b[1] > 45 and b[3] < box.size[1] - 12 and 40 < b[0] and b[2] < W - 40]
         if len(inside) < 2:
             continue
