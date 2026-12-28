@@ -7,6 +7,7 @@ import numpy as np
 from pydantic import ValidationError
 
 from etv import people
+from etv.paint import find_line
 from etv.referee import Case, Picture, decide
 
 KEEP = 6  # pictures in memory; a phone has little of it
@@ -42,3 +43,9 @@ def judge(text: str) -> str:
         return json.dumps({"ok": False, "data": {"detail": None}})
     except ValueError as exc:
         return json.dumps({"ok": False, "data": {"detail": str(exc)}})
+
+
+def line(text: str) -> str:
+    tap = json.loads(text)
+    found = find_line(pictures[tap["picture"]].image, tap["point"], tap["near"])
+    return json.dumps(None if found is None else found.tolist())

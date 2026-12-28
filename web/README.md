@@ -1,6 +1,6 @@
 # Offside line
 
-Mark two or three pitch lines, the defender and the attacker on a picture or a video. The page
+Tap the pitch lines, the attacker's foot and the last defender's foot on a picture or a video. The page
 answers **offside**, **not offside**, or **too close to call from this shot**, with the margin of error.
 
 Everything runs inside the browser: the Python checks on Pyodide, and YOLO11 on ONNX Runtime Web.
@@ -9,8 +9,9 @@ There is no server, and no picture leaves the visitor's device.
 ## How it works
 1. Lines that are parallel on the pitch meet in one point of the picture (the vanishing point). The
    offside line of a player goes through that point, so the camera does not need calibration.
-2. Each marked line is moved onto the middle of the white paint (ridge filter and RANSAC). If there
-   is no paint, the page says so.
+2. One tap on a line is enough: the page looks for the best direction through the tap, follows the
+   paint both ways, and moves the line onto its middle (ridge filter and RANSAC). If there is no
+   paint, it says so. Without painted lines, two edges between light and dark grass can be used.
 3. YOLO finds everybody nearer to the goal than the marked defender and asks who they are, because
    the offside line belongs to the second-last opponent.
 4. With a video, the frames 0.04 s before and after are checked too.
@@ -33,6 +34,10 @@ spots compared are computed, not real players.
 
 The margin is about 1.15 m because that camera is far away. With a simulated camera in front of the
 penalty area it is about 17 cm; this has not been measured on real TV footage yet.
+
+One tap found the whole line, within 20 cm at both ends, in 60 of 60 tries for the penalty area, 51 of
+60 for the 6-yard line and 45 of 60 for the goal line (same match, taps wrong by about 3 pixels). Most of the
+others were 20 to 50 cm off at one end; some goal line taps caught the goal itself.
 
 **Known limits:** a line marked 3 m away from the right one passed unnoticed in 3 of 60 tries. YOLO
 missed roughly 5 to 8 of about 250 players, counted by eye, mostly behind another player. One camera

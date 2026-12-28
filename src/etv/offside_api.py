@@ -9,8 +9,10 @@ import cv2
 import numpy as np
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import FileResponse
+from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
+from etv.paint import find_line
 from etv.referee import Case, Picture, decide
 
 KEEP = 12  # pictures in memory
@@ -68,3 +70,18 @@ def offside(case: Case) -> dict:
         return decide(case, found[0], *(p.image if p else None for p in found[1:]))
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from None
+
+
+class Tap(BaseModel):
+    picture: str
+    point: tuple[float, float]
+    near: float = Field(10, ge=3, le=40)  # pixels
+
+
+@router.post("/api/offside/line")
+def line(tap: Tap) -> list | None:
+    """The painted line under one tap, or null."""
+    if tap.picture not in pictures:
+        raise HTTPException(404, "الصورة مش موجودة. حطها تاني")
+    found = find_line(pictures[tap.picture].image, tap.point, tap.near)
+    return None if found is None else found.tolist()

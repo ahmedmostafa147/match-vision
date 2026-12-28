@@ -28,6 +28,10 @@ def test_over_http(client, grass):
     r = client.post("/api/offside", json={"marks": marks(), "picture": added["id"], "theirs": {"0": True}})
     assert r.json()["verdict"] == "offside", r.text
     assert client.post("/api/offside", json={"marks": marks(), "picture": "gone"}).status_code == 404
+    (x1, y1), (x2, y2) = marks()["lines"][0]["points"]
+    tap = {"picture": added["id"], "point": [(x1 + x2) / 2, (y1 + y2) / 2]}
+    assert len(client.post("/api/offside/line", json=tap).json()) == 2
+    assert client.post("/api/offside/line", json=tap | {"picture": "gone"}).status_code == 404
     swapped = marks() | {"goal": "right"}
     assert client.post("/api/offside", json={"marks": swapped, "picture": added["id"]}).status_code == 422
     for _ in range(offside_api.KEEP):

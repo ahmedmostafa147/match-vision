@@ -1,6 +1,6 @@
 """How often is the offside page wrong, on real pictures where the right answer is known?
 
-    .venv\\Scripts\\python tools\\evaluate_offside.py gaps [straight | bent] | marks | people | moment
+    .venv\\Scripts\\python tools\\evaluate_offside.py gaps [straight | bent] | marks | tap | people | moment
 
 The pictures are both penalty areas of match 118575 (SoccerTrack v2, CC BY 4.0), cut from the
 panorama with the camera calibration of the data set. The painted lines have the sizes of the
@@ -20,7 +20,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from etv import referee  # noqa: E402
 from etv.offside import Line, Marks, Player, judge  # noqa: E402
 from etv.offside_api import find_people  # noqa: E402
-from etv.paint import snap  # noqa: E402
+from etv.paint import find_line, snap  # noqa: E402
 
 ROOT = Path("data/raw/soccertrack_v2")
 VIDEO = ROOT / "videos/118575/118575_panorama_1st_half.mp4"
@@ -272,6 +272,34 @@ def marks(tries=60) -> None:
         print(f"{name:25s} stopped {noticed}, put back on the right paint {back}, more than 15 cm off {tries - noticed - back} (most {worst:.2f} m), of {tries}")
 
 
+def tap(lines=(16.5, 5.5, 0, None), tries=60, near=10) -> None:
+    """One tap near a painted line instead of two: is the right line found, and all of it?"""
+    both, rng = boxes(), np.random.default_rng(5)
+    pictures = [[box.image(box.frame(s)) for s in (1000, 1856, 324)] for box in both]
+    for metres in lines:
+        right, none, worst, length, bad = 0, 0, 0., [], []
+        for n in range(tries):
+            box = both[n % 2]
+            a, b = PAINT[metres or 0]
+            x = rng.uniform(8, 14) if metres is None else metres
+            y = rng.uniform(20, 48) if metres is None else rng.uniform(a + .5, b - .5)
+            at = box.pixels([(x, y)])[0] + rng.normal(0, 3, 2)
+            found = find_line(pictures[n % 2][n // 2 % 3], at, near)
+            if found is None:
+                none += 1
+                continue
+            ground = project(box.h, found)
+            off = np.abs(ground[:, 0] - (metres or 0)).max()
+            if metres is not None and off < .2:
+                right, worst = right + 1, max(worst, off)
+                length.append(np.ptp(ground[:, 1]))
+            else:
+                bad.append((box.side, round(float(y), 1), ground.round(1).tolist()))
+        name = "bare grass" if metres is None else f"{metres} m line"
+        print(f"{name:12s} right {right}, nothing found {none}, wrong {len(bad)}, of {tries}"
+              + (f"; worst end {worst:.2f} m, median length {np.median(length):.0f} m" if right else ""), bad[:6])
+
+
 def teams(frames: set[int]) -> dict[int, np.ndarray]:
     """Per frame of the first half: rows of (team 0 or 1, x metres, y metres)."""
     out, now = {}, None
@@ -353,4 +381,7 @@ if __name__ == "__main__":
     if sys.argv[1] == "gaps" and len(sys.argv) > 2:
         gaps([sys.argv[2] == "bent"])
         sys.exit()
-    {"gaps": gaps, "marks": marks, "people": people, "moment": moment}[sys.argv[1]]()
+    if sys.argv[1] == "tap" and len(sys.argv) > 2:  # one line only: 16.5, 5.5, 0 or grass
+        tap([None if sys.argv[2] == "grass" else float(sys.argv[2])])
+        sys.exit()
+    {"gaps": gaps, "marks": marks, "tap": tap, "people": people, "moment": moment}[sys.argv[1]]()

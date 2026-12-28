@@ -220,6 +220,8 @@ def decide(case: Case, picture: Picture, before: np.ndarray | None = None,
         check("lines", "bad", "الخطوط مش بتتقابل في نقطة واحدة. واحد منهم مش موازي لخط المرمى.")
     elif bend > 1.5:
         check("lines", "ok", f"الخطوط راكبة على الدهان، بس العدسة حانياها {bend:.0f} بكسل، فوسّعنا هامش الغلط.")
+    elif len(marks.lines) < 3 and any(l.metres is None for l in marks.lines):
+        check("lines", "none", "فيه خط من علامات النجيلة، ومفيش خط تالت يأكد إنه موازي لخط المرمى. راجعه بنفسك.")
     elif len(marks.lines) < 3:
         check("lines", "ok", "الخطين راكبين على الدهان. خط تالت يأكد إنهم متوازيين.")
     else:
@@ -230,12 +232,12 @@ def decide(case: Case, picture: Picture, before: np.ndarray | None = None,
     unknown = [i for i in near if i not in case.theirs]
     ours = [i for i in near if case.theirs.get(i)]
     opponents = len(ours) + case.hidden
-    if opponents > 1 and not unknown and level(marks, sigma, picture.people[ours[1 - case.hidden]]):
+    if unknown:
+        check("defender", "ask", "فيه ناس أقرب للمرمى من المدافع. مين فيهم من الدفاع أو الحارس؟")
+    elif opponents > 1 and level(marks, sigma, picture.people[ours[1 - case.hidden]]):
         check("defender", "ok", "فيه مدافع تاني على نفس الخط تقريبًا، والحكم واحد مع الاتنين.")
     elif opponents > 1:
         check("defender", "bad", f"فيه {opponents} من الدفاع أقرب للمرمى منه، فهو مش آخر تاني لاعب. علّم اللي قبله.")
-    elif unknown:
-        check("defender", "ask", "فيه ناس أقرب للمرمى من المدافع. مين فيهم من الدفاع أو الحارس؟")
     elif not opponents:
         check("defender", "ask", "ده آخر واحد من الدفاع في الصورة، والمطلوب آخر تاني واحد. الحارس مستخبي أو برا الصورة؟")
     else:

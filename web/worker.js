@@ -37,7 +37,7 @@ async function picture({ id, pixels, width, height, people }) {
   return id;
 }
 
-const jobs = { picture, judge: async text => JSON.parse((await ready).judge(text)) };
+const jobs = { picture, judge: async text => JSON.parse((await ready).judge(text)), line: async text => JSON.parse((await ready).line(text)) };
 onmessage = ({ data: { n, job, value } }) => {
   ready ??= start();
   turn = turn.then(async () => {  // one after the other: a judgement waits for its pictures

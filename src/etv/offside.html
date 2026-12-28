@@ -31,9 +31,6 @@ button[aria-pressed=true] { background: var(--ink); color: var(--page); border-c
 #checks li::before { content: "·"; font-weight: 700; text-align: center; color: var(--soft); }
 #checks .ok::before { content: "✓"; color: var(--keep); } #checks .bad::before { content: "✕"; color: var(--drop); }
 #checks .ask::before { content: "؟"; color: var(--drop); } #checks .none { color: var(--soft); }
-#people .row { margin-bottom: 8px; } #people b { min-width: 2.2em; }
-.num { direction: ltr; unicode-bidi: isolate; }
-
 #drop { display: block; padding: 48px 24px; border: 2px dashed var(--line); border-radius: 12px; background: var(--panel); text-align: center; cursor: pointer; }
 #drop:hover, #drop.over { border-color: var(--keep); }
 #drop:focus-within { outline: 3px solid var(--keep); outline-offset: 2px; }
@@ -41,19 +38,26 @@ button[aria-pressed=true] { background: var(--ink); color: var(--page); border-c
 #drop b { display: block; font-size: 20px; }
 video { display: block; width: 100%; max-height: 66vh; background: #000; border-radius: 8px; margin-bottom: 12px; }
 
-#photo { position: relative; direction: ltr; width: fit-content; max-width: 100%; margin: 0 auto 16px; line-height: 0; touch-action: none; cursor: crosshair; user-select: none; }
-#view { display: block; max-width: 100%; max-height: 70vh; border-radius: 6px; }
+#photo { outline: none; position: relative; direction: ltr; width: fit-content; max-width: 100%; margin: 0 auto 16px; line-height: 0; touch-action: none; cursor: crosshair; user-select: none; }
+#view { display: block; max-width: 100%; max-height: max(260px, 100vh - 300px); border-radius: 6px; }
 #loupe { position: absolute; width: 180px; height: 180px; border-radius: 50%; border: 3px solid var(--mark); box-shadow: 0 2px 14px #000a; pointer-events: none; background: #000; z-index: 2; }
-.work { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 32px; align-items: start; }
-#steps { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
-#steps li { border-bottom: 1px solid var(--line); display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; padding: 6px 0; }
-#steps button { flex: 1 1 110px; justify-content: flex-start; border: 0; text-align: start; padding: 8px 12px; }
-#steps button[aria-current=true] { background: var(--panel); font-weight: 600; box-shadow: inset 4px 0 0 var(--mark); }
-#steps .done::after { content: "✓"; margin-inline-start: auto; color: var(--keep); }
-#ask { font-size: 22px; font-weight: 600; margin-bottom: 4px; min-height: 1.6em; }
-#verdict { font-size: 26px; line-height: 1.3; font-weight: 700; margin-bottom: 6px; }
-label.text { display: block; margin-bottom: 14px; } label.text input { width: 100%; margin-top: 4px; }
-@media (max-width: 800px) { h1 { flex-basis: 100%; } .work { grid-template-columns: minmax(0, 1fr); gap: 20px; } .answered > :last-child { order: -1; } #loupe { width: 130px; height: 130px; } }
+#step { font-size: 14px; color: var(--soft); margin: 0; }
+#panel { display: grid; grid-template-columns: 1fr 150px; gap: 4px 20px; align-items: center; margin-bottom: 14px; }
+#panel > div { grid-column: 1; }
+#ask { font-size: 26px; line-height: 1.3; font-weight: 700; margin: 0 0 4px; }
+#hint { margin: 0; min-height: 3.2em; }
+#sketch { grid-column: 2; grid-row: 1; width: 100%; border-radius: 8px; background: #2f7a45; }
+#sketch path { fill: none; stroke: #fff8; stroke-width: 2; } #sketch .on { stroke: var(--mark); stroke-width: 5; }
+#sketch circle { opacity: .35; } #sketch circle.on { opacity: 1; stroke: var(--mark); stroke-width: 4; }
+#choices .main, #choices .big { min-width: 120px; min-height: 52px; font-size: 18px; }
+#faces { display: flex; gap: 16px; margin: 0 0 12px; } #faces figure { margin: 0; } #faces canvas { display: block; height: 150px; border-radius: 8px; background: #000; }
+figcaption { font-size: 14px; color: var(--soft); }
+#ring { position: absolute; width: 44px; height: 44px; margin: -22px 0 0 -22px; border: 4px solid var(--mark); border-radius: 50%; box-shadow: 0 0 0 2px #000a, inset 0 0 0 2px #000a; pointer-events: none; animation: pulse 1s infinite alternate; }
+@keyframes pulse { to { transform: scale(.6); } } @media (prefers-reduced-motion: reduce) { #ring { animation: none; } }
+#verdict { font-size: 34px; line-height: 1.3; font-weight: 700; margin-bottom: 6px; }
+summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; font-weight: 600; } summary::before { content: "+"; margin-inline-end: 8px; } [open] > summary::before { content: "−"; }
+label.text { display: block; margin-bottom: 14px; max-width: 480px; } label.text input { width: 100%; margin-top: 4px; }
+@media (max-width: 800px) { main { padding-top: 12px; } header { margin-bottom: 10px; } h1 { font-size: 20px; } #panel { grid-template-columns: 1fr 96px; gap: 4px 12px; } #ask { font-size: 21px; min-height: 2.6em; } #hint { min-height: 4.8em; } #faces canvas { height: 120px; } #loupe { width: 130px; height: 130px; } }
 </style>
 </head>
 <body>
@@ -64,14 +68,14 @@ label.text { display: block; margin-bottom: 14px; } label.text input { width: 10
     <a class="button" href="/review">مراجعة المقاطع</a>
   </header>
   <p id="error" class="bad" role="alert" hidden></p>
-  <p id="busy" class="soft" role="status" hidden></p>
 
   <section id="s-file">
     <label id="drop"><input type="file" id="file" accept="image/*,video/*">
-      <b>اختار صورة أو فيديو اللقطة، أو اسحبها هنا</b>
-      <span class="soft">تقدر كمان تاخد Screenshot وتلزقها بـ Ctrl+V. الصورة بتفضل على جهازك.</span></label>
-    <div class="row" style="margin-top:16px"><button id="example" class="main" hidden>جرّب بلقطة جاهزة</button></div>
-    <p class="soft" style="margin-top:16px">محتاجين لقطة من جنب الملعب لحظة خروج التمريرة، وباين فيها خطين من دول: خط المرمى، خط الـ 6 ياردة، خط منطقة الجزاء.</p>
+      <b>اختار صورة أو فيديو اللقطة</b>
+      <span class="soft">الصورة بتفضل على جهازك. على الكمبيوتر تقدر تلزق Screenshot بـ Ctrl+V.</span></label>
+    <div class="row" style="margin-top:16px"><button id="example" class="main" hidden>أول مرة؟ جرّب بلقطة جاهزة</button></div>
+    <p style="margin-top:16px">5 ضغطات والحكم يطلع: على خطوط الملعب، ورجل المهاجم، ورجل آخر مدافع.</p>
+    <p class="soft">اللقطة تكون من جنب الملعب لحظة خروج التمريرة، وباين فيها منطقة الجزاء.</p>
   </section>
 
   <section id="s-video" hidden>
@@ -85,31 +89,35 @@ label.text { display: block; margin-bottom: 14px; } label.text input { width: 10
   </section>
 
   <section id="s-mark" hidden>
-    <div id="photo" tabindex="0" role="application" aria-label="اللقطة. الأسهم بتحرّك النقطة المختارة.">
-      <canvas id="view"></canvas><canvas id="loupe" width="180" height="180" hidden></canvas>
+    <div id="panel">
+      <div><p id="step"></p><p id="ask" role="status"></p><p id="hint" class="soft"></p></div>
+      <svg id="sketch" viewBox="0 0 150 90" aria-hidden="true">
+        <path d="M10 12H140V78H10M88 22V68M140 22H88M88 68H140M118 34V56M140 34H118M118 56H140"/>
+        <path data-on="16.5" d="M88 22V68"/><path data-on="5.5" d="M118 34V56"/><path data-on="0" d="M140 12V78"/><path data-on="other" d="M35 12V78M65 12V78"/>
+        <circle data-on="keeper" cx="132" cy="45" r="6" fill="#ddd"/><circle data-on="defender" cx="100" cy="58" r="7" fill="#4db5ff"/><circle data-on="attacker" cx="110" cy="28" r="7" fill="#ff5b4d"/><circle data-on="ball" cx="45" cy="50" r="5" fill="#fff"/>
+      </svg>
     </div>
-    <p id="about" hidden>اللقطة دي متعلّمة جاهزة. الأزرق بيهاجم، والفاتح والحارس الأحمر بيدافعوا. جاوب على السؤال اللي تحت، أو اسحب أي نقطة وشوف الحكم بيتغيّر. <span class="soft">من ماتش طلبة في داتا SoccerTrack v2 (Scott وآخرين، CC BY 4.0) بعد فرد انحناء العدسة، ومش لحظة تمريرة حقيقية.</span></p>
-    <div class="work">
-      <div>
-        <p id="ask" role="status"></p>
-        <p id="hint" class="soft"></p>
-        <div class="row" role="group" aria-label="مكان المرمى في الصورة"><span>المرمى فين في الصورة؟</span>
-          <button data-goal="right" aria-pressed="false">يمين</button><button data-goal="left" aria-pressed="false">شمال</button></div>
-        <ol id="steps"></ol>
-      </div>
-      <div>
-        <p id="verdict" role="status"></p>
-        <p id="why"></p>
-        <div id="people"></div>
+    <div id="photo" tabindex="0" role="application" aria-label="اللقطة. الأسهم بتحرّك آخر نقطة.">
+      <canvas id="view"></canvas><canvas id="loupe" width="180" height="180" hidden></canvas><div id="ring" hidden></div>
+    </div>
+    <div id="result" hidden>
+      <p id="verdict" role="status"></p>
+      <p id="why"></p>
+      <label class="text">عنوان للصورة (اختياري)<input type="text" id="headline" maxlength="60" placeholder="مثلاً: الهدف الملغي في الدقيقة 61"></label>
+      <div class="row"><button id="save" class="main">نزّل صورة النتيجة</button></div>
+      <p class="soft">الحساب من كاميرا واحدة، فمش بديل عن الفار. ولو اللقطة من التلفزيون، حقوقها لصاحب البث.</p>
+      <details><summary>راجع الحكم وزوّد الدقة</summary>
         <ul id="checks"></ul>
-        <div id="other" class="row" hidden><button id="second">خلّي حد تاني يعلّم</button></div>
-        <div id="post" hidden>
-          <label class="text">عنوان الصورة<input type="text" id="headline" maxlength="60" placeholder="مثلاً: الهدف الملغي في الدقيقة 61"></label>
-          <button id="save" class="main">نزّل صورة البوست</button>
-          <p class="soft" style="margin-top:12px">الحساب من كاميرا واحدة، فمش بديل عن الفار. ولو اللقطة من التلفزيون، حقوقها لصاحب البث.</p>
-        </div>
-      </div>
+        <p>النقط والخطوط اللي على الصورة تتسحب، والحكم بيتحسب من جديد.</p>
+        <div class="row"><button data-more="attacker">جسم المهاجم سابق رجله</button><button data-more="defender">جسم المدافع سابق رجله</button>
+          <button data-more="ball">علّم الكورة</button><button id="second">خلّي حد تاني يعلّم</button></div>
+      </details>
     </div>
+    <!-- below the picture, which must not move under a finger -->
+    <div id="faces" hidden></div>
+    <div id="choices" class="row"></div>
+    <p id="busy" class="soft" role="status" hidden></p>
+    <p id="about" class="soft" hidden>اللقطة الجاهزة من ماتش طلبة في داتا SoccerTrack v2 (Scott وآخرين، CC BY 4.0) بعد فرد انحناء العدسة، ومش لحظة تمريرة حقيقية.</p>
   </section>
 </main>
 <script>
@@ -117,7 +125,14 @@ label.text { display: block; margin-bottom: 14px; } label.text input { width: 10
 addEventListener("unhandledrejection", () => fail("حصل خطأ في الصفحة. جرّب تحط اللقطة تاني."));
 const $ = id => document.getElementById(id);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
-const KINDS = [["16.5", "خط منطقة الجزاء"], ["5.5", "خط الـ 6 ياردة"], ["0", "خط المرمى"], ["52.5", "خط النص"], ["", "خط تاني موازي ليهم"]];
+const ASK = {  // the question of each step, and a line of help
+  "16.5": ["دوس على خط منطقة الجزاء", "أي نقطة على الخط الأصفر اللي في الرسمة. البرنامج بيكمّل الخط لوحده."],
+  "5.5": ["دوس على خط الـ 6 ياردة", "الخط الصغير اللي قدام المرمى. ضغطة واحدة برضه."],
+  "0": ["دوس على خط المرمى", "الخط اللي المرمى واقف عليه. دوس بعيد عن المرمى نفسه."],
+  other: ["علّم خط موازي لخط المرمى", "الحد بين لونين النجيلة، الفاتح والغامق، أو خط النص. نقطتين بعيد عن بعض."],
+  attacker: ["دوس على رجل المهاجم", "رجله الأقرب للمرمى، عند الأرض بالظبط."],
+  defender: ["دوس على رجل آخر مدافع", "أقرب مدافع للمرمى، من غير الحارس. رجله الأقرب للمرمى."],
+  ball: ["دوس على الكورة", "الحافة الأقرب للمرمى."] };
 const BLUE = "#4db5ff", RED = "#ff5b4d", YELLOW = "#ffd60a";
 const WORDS = { offside: ["تسلل", RED], onside: ["مفيش تسلل", "#35c98a"], close: ["قريبة أوي، الصورة دي ما تكفيش", YELLOW],
   wrong: ["راجع التعليم الأول", RED], ask: ["ناقص إجابة منك", YELLOW] };
@@ -132,10 +147,15 @@ const engine = globalThis.engine ?? {  // the local server; the public page brin
     const r = await fetch("/api/offside", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
     return { ok: r.ok, data: await r.json() };
   },
+  async line(body) {
+    const r = await fetch("/api/offside/line", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    if (!r.ok) throw new Error("الصورة مش موجودة. حطها تاني");
+    return r.json();
+  },
 };
 engine.onstate = text => { $("busy").textContent = text; $("busy").hidden = !text; };
 const picture = document.createElement("canvas");
-let steps, on, goal, result, asked = 0, timer, held, sent = {}, theirs, hidden, first;
+let steps, on, goal, side, result, asked = 0, timer, held, sent = {}, theirs, answered, hidden, first, guide, waiting;
 const final = () => result && ["offside", "onside", "close"].includes(result.verdict);
 
 const fail = text => { $("error").textContent = text || ""; $("error").hidden = !text; };
@@ -167,10 +187,10 @@ async function example() {  // a shot that is already marked, for a visitor with
   fail();
   try {
     const at = engine.example, [m, now, before, after] = await Promise.all([fetch(at + "marks.json").then(r => r.json()), ...["now", "before", "after"].map(n => open(`${at}${n}.jpg`))]);
-    $("video").removeAttribute("src"); keep(now); goal = m.goal; $("about").hidden = false;
-    for (const s of steps) { const p = s.who ? m[s.who] : m.lines[s.kind]; if (p) s.points = p; }
-    on = steps.findIndex(s => s.who === "attacker");
-    sent = { picture: send(now, true), before: send(before, false), after: send(after, false) }; draw(); compute();
+    $("video").removeAttribute("src"); keep(now); $("about").hidden = false;
+    guide = { goal: m.goal, attacker: m.attacker[0], defender: m.defender[0] };  // where to tap, shown by a ring
+    for (const [kind, [a, b]] of Object.entries(m.lines)) guide[kind] = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+    sent = { picture: send(now, true), before: send(before, false), after: send(after, false) }; draw();
   } catch { fail("اللقطة الجاهزة ما فتحتش. اتأكد من النت."); }
 }
 async function take() {  // the picture, and the ones just before and after it to check the moment
@@ -187,59 +207,91 @@ async function take() {  // the picture, and the ones just before and after it t
   if (!keep(now)) return;
   sent = { picture: send(now, true), before: before && send(before, false), after: after && send(after, false) };
 }
-function blank() {
-  return [
-    ...["16.5", "5.5", "0"].map((kind, i) => ({ kind, line: i, need: 2, optional: i === 2, points: [] })),
-    { who: "defender", name: "المدافع", need: 2, points: [] }, { who: "attacker", name: "المهاجم", need: 2, points: [] },
-    { who: "ball", name: "الكورة", need: 2, optional: true, points: [] }];
-}
+const blank = () => [...["16.5", "5.5", "0"].map(kind => ({ kind, points: [] })), { who: "attacker", points: [] }, { who: "defender", points: [] }];
 function keep(source) {
   const w = source.width, h = source.height;
   if (w < 400 || h < 150) return fail("الصورة صغيرة أوي. جرّب لقطة أوضح.");
   picture.width = $("view").width = w; picture.height = $("view").height = h;
   picture.getContext("2d").drawImage(source, 0, 0); $("about").hidden = true;
-  steps = blank(); on = 0; goal = null; result = null; theirs = {}; hidden = false; first = null;
+  steps = blank(); on = 0; goal = side = result = first = guide = null; theirs = {}; answered = []; hidden = false; ++asked;
   show("s-mark"); draw(); return true;
 }
 
-/* 2. The marks */
-const label = s => s.who ? s.name : KINDS.find(k => k[0] === s.kind)[1];
-const full = s => s?.points.length === s?.need && !!s;  // the second marking has no ball
-function advance() {
-  if (!full(steps[on])) return;
-  const next = steps.findIndex((s, i) => i > on && !full(s) && !(s.optional && !s.points.length));
-  if (next >= 0) on = next;
+/* 2. The marks: one question at a time */
+const full = s => s.points.length === 2, busy = s => !!s.tap && !full(s) && !s.hand, by = who => steps.find(s => s.who === who);
+function next(back) {  // back: the step to stay on, when something went wrong there
+  const lines = steps.filter(s => !s.who), left = lines.filter(s => !s.skip).length;
+  if (lines.every(s => full(s) || busy(s) || s.skip) && left < 2 && lines.length < 5) {
+    steps.splice(lines.length, 0, ...Array.from({ length: 2 - left }, () => ({ kind: "other", hand: true, points: [] })));
+  }
+  on = back ? steps.indexOf(back) : steps.findIndex(s => !full(s) && !busy(s) && !s.skip);
+  compute();
+}
+async function find(s) {  // the whole painted line, from one tap on it
+  const tap = s.tap, css = picture.width / $("view").getBoundingClientRect().width;
+  try {
+    const found = await engine.line({ picture: await sent.picture, point: tap, near: Math.min(20, Math.max(10, 4 * css)) });
+    if (!steps.includes(s) || s.tap !== tap) return;  // marked again since
+    if (found) { s.points = found; return next(on >= 0 ? steps[on] : null); }
+    s.tap = null; s.missed = true; next(s);
+  } catch (e) { if (steps.includes(s)) { s.tap = null; next(s); fail(e instanceof TypeError ? "السيرفر مش بيرد. اتأكد إنه شغال." : e.message); } }
 }
 function place(s, i, [x, y]) {
   x = Math.min(picture.width, Math.max(0, x)); y = Math.min(picture.height, Math.max(0, y));
+  if (s.who && !s.deep) { s.points = [[x, y], [x, y]]; return; }  // a foot on the grass
   if (s.who && i === 1) x = s.points[0][0];  // the grass straight below the body
   s.points[i] = [x, y];
   if (s.who && i === 0 && s.points[1]) s.points[1] = [x, Math.max(y, s.points[1][1])];
   if (s.who && i === 1) s.points[1][1] = Math.max(y, s.points[0][1]);
 }
+function toward(lines, row) {  // the goal is on the side of the line that is nearer to it
+  const known = lines.filter(s => s.kind !== "other").sort((a, b) => a.kind - b.kind);
+  if (known.length < 2) return side;
+  const at = ({ points: [a, b] }) => a[0] + (row - a[1]) * (b[0] - a[0]) / (b[1] - a[1] || 1e-6);
+  return at(known[0]) < at(known.at(-1)) ? "left" : "right";
+}
 function marks() {
-  const lines = steps.filter(s => !s.who && full(s)), by = who => steps.find(s => s.who === who), spot = s => ({ part: s.points[0], ground: s.points[1][1] });
-  if (lines.length < 2 || !full(by("defender")) || !full(by("attacker")) || !goal) return null;
-  return { goal, lines: lines.map(s => ({ points: s.points, metres: s.kind === "" ? null : Number(s.kind) })), defender: spot(by("defender")), attacker: spot(by("attacker")), ball: full(by("ball")) ? spot(by("ball")) : null };
+  const lines = steps.filter(s => !s.who && full(s)), spot = s => ({ part: s.points[0], ground: s.points[1][1] }), d = by("defender"), a = by("attacker"), ball = by("ball");
+  if (lines.length < 2 || steps.some(busy) || !full(d) || !full(a)) return null;
+  goal = toward(lines, (d.points[1][1] + a.points[1][1]) / 2);
+  if (!goal) return null;
+  return { goal, lines: lines.map(s => ({ points: s.points, metres: s.kind === "other" ? null : Number(s.kind) })), defender: spot(d), attacker: spot(a), ball: ball && full(ball) ? spot(ball) : null };
 }
 async function compute() {
-  const m = marks(), mine = ++asked;
-  if (!m) { result = null; fail(); return draw(); }
+  const m = on < 0 ? marks() : null, mine = ++asked;
+  fail();
+  if (!m) { result = null; waiting = false; return draw(); }
+  waiting = true; draw();
   let r, data;
   try {
     const [picture, before, after] = await Promise.all([sent.picture, sent.before, sent.after]);
     r = await engine.judge({ picture, before, after, marks: first ? first.marks : m, second: first ? m : null, ball: (first ? first.marks : m).ball, theirs, hidden });
     data = r.data;
-  } catch (e) { return fail(e instanceof TypeError ? "السيرفر مش بيرد. اتأكد إنه شغال." : e.message); }
+  } catch (e) { if (mine === asked) waiting = false; return fail(e instanceof TypeError ? "السيرفر مش بيرد. اتأكد إنه شغال." : e.message); }
   if (mine !== asked) return;
-  result = r.ok ? data : null; fail(r.ok ? "" : typeof data.detail === "string" ? data.detail : "النقط دي مش مظبوطة. راجعها."); draw();
+  waiting = false;
+  result = r.ok ? data : null; if (!r.ok) fail(typeof data.detail === "string" ? data.detail : "النقط دي مش مظبوطة. ارجع وعلّمها تاني."); draw();
 }
+function clear(s) { s.points = []; s.tap = null; s.skip = s.missed = false; s.hand = s.kind === "other"; }
+function back() {  // one answer or one mark
+  if (hidden) { hidden = false; return compute(); }
+  if (on < 0 && answered.length) { delete theirs[answered.pop()]; return compute(); }
+  if (on < 0 && side) { side = null; return compute(); }
+  const s = steps[on];
+  if (s?.points.length) { s.points = []; return draw(); }
+  const i = on < 0 ? steps.length - 1 : on - 1;
+  if (i < 0) return $("again").click();
+  if (steps[i].kind === "other") { steps = steps.filter(s => s.kind !== "other"); clear(steps[2]); return next(steps[2]); }
+  clear(steps[i]); next(steps[i]);
+}
+function redo(...who) { for (const s of steps) if (who.includes(s.who ?? "lines")) clear(s); steps = steps.filter(s => s.kind !== "other"); theirs = {}; answered = []; hidden = false; next(); }
 const cm = m => m >= 1 ? `${m.toFixed(1)} متر` : `${Math.round(m * 100)} سم`;
 function reason() {
   if (!final()) return "";
   const { gap, margin, verdict } = result;
   const size = gap == null ? "" : `الفرق ${cm(Math.abs(gap))}، والغلط الممكن ${cm(margin)}. `;
-  return size + (verdict === "close" ? (result.checks.some(c => c.state === "bad") ? "فيه فحص ما نجحش." : "الفرق أصغر من دقة التعليم في الصورة.") : verdict === "offside" ? "المهاجم أقرب للمرمى من المدافع." : "المهاجم مش سابق المدافع.");
+  const loose = result.checks.find(c => c.name === "lines").state === "none" ? " ده لو الخطين اللي علّمتهم موازيين لخط المرمى فعلًا." : "";
+  return size + (verdict === "close" ? (result.checks.some(c => c.state === "bad") ? "فيه فحص ما نجحش." : "الفرق أصغر من دقة التعليم في الصورة.") : verdict === "offside" ? "المهاجم أقرب للمرمى من المدافع." : "المهاجم مش سابق المدافع.") + loose;
 }
 
 function paint(g, scale) {  // the lines and the players, on a picture drawn from (0, 0)
@@ -259,57 +311,65 @@ function draw() {
   const straight = result && !first ? [...result.marked] : null;  // as moved onto the paint
   steps.forEach((s, i) => {
     const colour = s.who === "attacker" ? RED : s.who === "ball" ? "#fff" : s.who ? BLUE : YELLOW;
-    if (!s.who && full(s)) { g.strokeStyle = colour + "b0"; g.lineWidth = 1.5 * scale; const [a, b] = straight?.shift() ?? s.points; g.beginPath(); g.moveTo(...a); g.lineTo(...b); g.stroke(); }
+    if (!s.who && full(s)) { g.strokeStyle = colour + "d0"; g.lineWidth = 2.5 * scale; const [a, b] = straight?.shift() ?? s.points; g.beginPath(); g.moveTo(...a); g.lineTo(...b); g.stroke(); }
     if (final() && !first && s.who && s.who !== "ball") return;
-    for (const p of s.points) { g.strokeStyle = "#000"; g.lineWidth = 4 * scale; g.beginPath(); g.arc(...p, (i === on ? 7 : 5) * scale, 0, 7); g.stroke(); g.strokeStyle = colour; g.lineWidth = 2 * scale; g.stroke(); }
+    for (const p of s.points.length ? s.points : s.tap ? [s.tap] : []) { g.strokeStyle = "#000"; g.lineWidth = 4 * scale; g.beginPath(); g.arc(...p, 6 * scale, 0, 7); g.stroke(); g.strokeStyle = colour; g.lineWidth = 2 * scale; g.stroke(); }
   });
-  const tags = [];
-  // Everybody nearer to the goal than the defender. From left to right, so that the numbers of two
-  // people close together stand in the same order as the people.
-  (result?.people ?? []).map((p, i) => [p, i]).sort((a, b) => a[0].box[0] - b[0].box[0]).forEach(([p, i]) => {
-    const [x1, y1, x2, y2] = p.box; g.lineWidth = 2 * scale; g.strokeStyle = "#fff"; g.strokeRect(x1, y1, x2 - x1, y2 - y1);
-    g.font = `700 ${16 * scale}px sans-serif`; let x = x1, y = y1 > 20 * scale ? y1 - 20 * scale : y2;
-    while (tags.some(t => Math.abs(t[0] - x) < 18 * scale && Math.abs(t[1] - y) < 20 * scale)) x += 19 * scale;  // two people close together
-    tags.push([x, y]); g.fillStyle = "#000"; g.fillRect(x, y, 18 * scale, 20 * scale); g.fillStyle = "#fff"; g.textAlign = "left"; g.fillText(i + 1, x + 4 * scale, y + 16 * scale);
-  });
-  const s = steps[on], n = s.points.length;
-  $("ask").textContent = full(s) ? label(s) : s.who ? (n ? `${s.name}: الأرض تحت النقطة دي بالظبط` : s.who === "ball" ? "الكورة: أقرب حافة منها للمرمى" : `${s.name}: أقرب جزء من جسمه للمرمى`) : `${label(s)}: ${n ? "نقطة تانية بعيدة عليه" : "دوس على أي نقطة عليه"}`;
-  $("hint").textContent = full(s) ? "اسحب أي نقطة عشان تعدّلها، أو استخدم الأسهم."
-    : s.who === "defender" && !n ? "آخر تاني لاعب من الدفاع. الحارس غالبًا هو الأخير، فده آخر مدافع قدامه. الرجل أو الركبة أو الكتف، الإيد ما تتحسبش."
-    : s.who === "ball" ? (n ? "لو الكورة على الأرض، دوس على نفس المكان." : "اختياري. بيأكد إن الكورة ورا المهاجم.")
-    : s.who && !n ? "الرجل أو الركبة أو الكتف. الإيد ما تتحسبش."
-    : s.who ? "لو رجله على الأرض، دوس على نفس المكان." : "كل ما النقطتين يبعدوا عن بعض، الخط يبقى أدق.";
-  $("steps").replaceChildren(...steps.map((s, i) => {
-    const li = el("li"), b = el("button", full(s) ? "done" : "", s.who ? s.name + (s.optional ? " (اختياري)" : "") : s.optional ? `خط ${i + 1} (اختياري، بيطلّع الفرق بالسنتي)` : `خط ${i + 1}`);
-    b.setAttribute("aria-current", i === on); b.onclick = () => { on = i; draw(); }; li.append(b);
-    if (!s.who) {
-      const c = el("select"); c.setAttribute("aria-label", `نوع خط ${i + 1}`);
-      c.append(...KINDS.map(([v, t]) => { const o = el("option", "", t); o.value = v; return o; })); c.value = s.kind;
-      c.onchange = () => { s.kind = c.value; compute(); }; li.append(c);
-    }
-    if (s.points.length) { const x = el("button", "", "امسح"); x.style.flex = "0 0 auto"; x.onclick = () => { s.points = []; on = i; compute(); }; li.append(x); }
-    return li;
-  }));
-  for (const b of document.querySelectorAll("[data-goal]")) b.setAttribute("aria-pressed", b.dataset.goal === goal);
-  const marked = steps.filter(s => !s.optional).every(full);
-  if (first) $("ask").textContent = "التعليم التاني. " + $("ask").textContent;
-  $("checks").replaceChildren(...(result?.checks ?? []).map(c => el("li", c.state, c.text)));
-  $("people").replaceChildren(...(result?.people ?? []).map((p, i) => {
-    const row = el("div", "row"); row.append(el("b", "", `رقم ${i + 1}`));
-    for (const [value, text] of [[true, "حارس أو من الدفاع"], [false, "لأ"]]) {
-      const b = el("button", "", text); b.setAttribute("aria-pressed", theirs[p.id] === value); b.onclick = () => { theirs[p.id] = value; compute(); }; row.append(b);
-    }
-    return row;
-  }));
-  if (result) {
-    const b = el("button", "", "الحارس أو مدافع أقرب، بس مش متعلّم في الصورة"); b.setAttribute("aria-pressed", hidden); b.onclick = () => { hidden = !hidden; compute(); }; $("people").append(b);
-    if (result.people.length) $("people").prepend(el("p", "", "مين دول؟ كلهم أقرب للمرمى من المدافع:"));
-    $("people").append(el("p"));
-  }
-  $("other").hidden = !(final() || first); $("second").textContent = first ? "إلغاء التعليم التاني" : "خلّي حد تاني يعلّم";
-  $("verdict").textContent = result ? WORDS[result.verdict][0] : marked && !goal ? "ناقص تختار مكان المرمى" : "";
-  document.querySelector(".work").classList.toggle("answered", !!result);  // on a phone the answer comes first
-  $("why").textContent = reason(); $("post").hidden = !final();
+  const who = result?.verdict === "ask" ? result.people.find(p => !(p.id in theirs)) : null;
+  if (who) { const [x1, y1, x2, y2] = who.box; for (const [c, w] of [["#000", 6], [YELLOW, 3]]) { g.strokeStyle = c; g.lineWidth = w * scale; g.strokeRect(x1 - 3 * scale, y1 - 3 * scale, x2 - x1 + 6 * scale, y2 - y1 + 6 * scale); } }
+  question(who);
+}
+function face(box, text, framed) {  // a close-up of one person; the frame tells two people close together apart
+  const [x1, y1, x2, y2] = box, h = (y2 - y1) * 1.3, w = Math.max(h * .7, (x2 - x1) * 1.3), c = document.createElement("canvas"), f = el("figure");
+  c.height = 300; c.width = Math.round(300 * w / h); c.getContext("2d").drawImage(picture, (x1 + x2 - w) / 2, (y1 + y2 - h) / 2, w, h, 0, 0, c.width, c.height);
+  if (framed) { const k = 300 / h, g = c.getContext("2d"); g.strokeStyle = YELLOW; g.lineWidth = 6; g.strokeRect((w - x2 + x1) / 2 * k, (h - y2 + y1) / 2 * k, (x2 - x1) * k, (y2 - y1) * k); }
+  f.append(c, el("figcaption", "", text)); return f;
+}
+function question(who) {  // what is asked now, and the possible answers
+  const s = steps[on], buttons = [], button = (text, act, cls = "") => { const b = el("button", cls, text); b.onclick = act; buttons.push(b); };
+  let ask = "", hint = "", light = [], faces = [];
+  const answer = value => () => { theirs[who.id] = value; answered.push(who.id); if (result.people.every(p => p.id in theirs)) compute(); else draw(); };
+  if (s) {
+    [ask, hint] = ASK[s.who ?? s.kind]; light = [s.who ?? s.kind];
+    if (s.who === "defender") light.push("keeper");
+    if (s.deep) [ask, hint] = s.points.length ? ["دوس على الأرض تحت النقطة دي", "تحتها على طول."] : [`دوس على أقرب جزء من جسم ${s.who === "attacker" ? "المهاجم" : "المدافع"} للمرمى`, "الركبة أو الكتف أو الراس. الإيد ما تتحسبش."];
+    if (s.missed) hint = "ملقيناش خط أبيض هناك. قرّب على نص الخط ودوس تاني، أو علّمه بنقطتين.";
+    if (s.hand) hint = s.points.length ? "نقطة تانية بعيدة على نفس الخط." : s.kind === "other" ? hint : "دوس على نقطتين بعيد عن بعض على الخط.";
+    if (s.missed && !s.hand) button("علّمه بنقطتين", () => { s.hand = true; draw(); });
+    if (on === 0 && !first) button("مفيش خطوط ملعب خالص", () => { for (const l of steps) if (!l.who) { l.points = []; l.skip = true; } next(); });
+    if (!s.who && s.kind !== "other") button("مش باين في الصورة", () => { s.points = []; s.skip = true; next(); });
+  } else if (steps.some(busy)) { ask = "ثواني والحكم يطلع"; hint = "البرنامج بيجهز على جهازك."; }
+  else if (!goal && !result) { ask = "المرمى فين في الصورة؟"; for (const [v, t] of [["right", "يمين"], ["left", "شمال"]]) button(t, () => { side = v; compute(); }, "big"); }
+  else if (who) {
+    ask = "اللي جوه الإطار الأصفر من فريق المدافع؟"; hint = guide ? "الأزرق بيهاجم. اللي لابس فاتح والحارس الأحمر من الدفاع." : "الحارس بتاعهم يتحسب معاهم.";
+    const [x, y] = by("defender").points[0], tall = who.box[3] - who.box[1];
+    faces = [face(who.box, "اللي جوه الإطار", true), face([x - tall * .2, y - tall, x + tall * .2, y], "المدافع اللي علّمته")];
+    button("أيوه", answer(true), "main"); button("لأ", answer(false), "big");
+  } else if (waiting && !final()) { ask = "ثواني والحكم يطلع"; }
+  else if (result?.verdict === "ask") {
+    ask = "الحارس مستخبي أو برا الصورة؟"; hint = "ملقيناش حد من الدفاع أقرب للمرمى من اللي علّمته.";
+    button("أيوه", () => { hidden = true; compute(); }, "main"); button("لأ، أنا علّمت غلط", () => redo("defender"), "big");
+  } else if (result?.verdict === "wrong") {
+    const lines = result.checks.find(c => c.name === "lines").state === "bad";
+    ask = lines ? "فيه خط متعلّم غلط" : "ده مش آخر مدافع"; hint = result.checks.find(c => c.state === "bad").text;
+    button(lines ? "علّم الخطوط تاني" : "علّم المدافع تاني", () => redo(lines ? "lines" : "defender"), "main");
+  } else if (!result) { ask = $("error").hidden ? "ثواني والحكم يطلع" : "فيه نقطة مش مظبوطة"; hint = $("error").hidden ? "" : "ارجع خطوة وعلّمها تاني."; }
+  if (first && !final()) button("إلغاء التعليم التاني", () => $("second").click());
+  button("ارجع خطوة", back);
+  const used = steps.filter(s => !s.skip), done = used.filter(s => full(s) || busy(s)).length;
+  $("step").textContent = (first ? "التعليم التاني. " : "") + (s ? `خطوة ${done + 1} من ${used.length}` : "");
+  $("ask").textContent = ask; $("hint").textContent = hint; $("panel").hidden = !!final(); $("choices").replaceChildren(...buttons);
+  $("sketch").style.visibility = light.length ? "" : "hidden";
+  $("sketch").style.transform = (guide?.goal ?? toward(steps.filter(s => !s.who && full(s)), picture.height / 2)) === "left" ? "scaleX(-1)" : "";  // like the picture
+  for (const e of document.querySelectorAll("#sketch [data-on]")) { e.classList.toggle("on", e.dataset.on === light[0]); e.style.display = light.includes(e.dataset.on) ? "" : "none"; }
+  $("faces").hidden = !faces.length; $("faces").replaceChildren(...faces);
+  const at = guide && s && !s.tap && !s.points.length ? guide[s.who ?? s.kind] : null; $("ring").hidden = !at;
+  if (at) { $("ring").style.left = `${at[0] / picture.width * 100}%`; $("ring").style.top = `${at[1] / picture.height * 100}%`; }
+  $("result").hidden = !final();
+  if (!final()) return;
+  $("verdict").textContent = WORDS[result.verdict][0]; $("why").textContent = reason();
+  $("checks").replaceChildren(...result.checks.map(c => el("li", c.state, c.text)));
+  $("second").textContent = first ? "إلغاء التعليم التاني" : "خلّي حد تاني يعلّم";
 }
 const where = e => { const r = $("view").getBoundingClientRect(); return [(e.clientX - r.left) / r.width * picture.width, (e.clientY - r.top) / r.height * picture.height]; };
 function loupe([x, y]) {
@@ -321,32 +381,41 @@ function loupe([x, y]) {
   const px = x / picture.width * box.width, py = y / picture.height * box.height, w = c.offsetWidth;
   c.style.left = `${Math.min(box.width - w, Math.max(0, px - w / 2))}px`; c.style.top = `${py > w + 30 ? py - w - 30 : py + 30}px`;
 }
+$("photo").onmousedown = e => e.preventDefault();  // the focus would scroll the page, and the next tap would miss
 $("photo").onpointerdown = e => {
   if (e.button) return;
-  const at = where(e), css = picture.width / $("view").getBoundingClientRect().width;
-  let near = null;
-  steps.forEach((s, i) => s.points.forEach((p, k) => { const d = Math.hypot(p[0] - at[0], p[1] - at[1]) / css; if (d < (near?.d ?? 14)) near = { s, i, k, d }; }));
-  const s = steps[on];
-  if (!full(s) && (!near || near.i === on || s.who)) { held = { s, k: s.points.length }; place(s, held.k, at); held.fresh = true; }
-  else if (near) { held = near; on = near.i; }
-  else return;
-  $("photo").setPointerCapture(e.pointerId); draw(); loupe(held.s.points[held.k]);
+  $("photo").focus({ preventScroll: true });
+  const at = where(e), css = picture.width / $("view").getBoundingClientRect().width, s = steps[on];
+  if (s) {
+    held = { s, k: s.points.length === 2 ? 0 : s.points.length, fresh: true };
+    if (!s.who && !s.hand) { s.tap = at; s.points = []; } else place(s, held.k, at);
+  } else {  // everything is marked: a point can be moved
+    let near = null;
+    steps.forEach(s => s.points.forEach((p, k) => { const d = Math.hypot(p[0] - at[0], p[1] - at[1]) / css; if (d < (near?.d ?? 16)) near = { s, k, d }; }));
+    if (!near) return;
+    held = near;
+  }
+  $("photo").setPointerCapture(e.pointerId); $("ring").hidden = true; loupe(at);
 };
 $("photo").onpointermove = e => {
-  if (!held) return e.pointerType === "mouse" ? loupe(where(e)) : null;
-  place(held.s, held.k, where(e)); draw(); loupe(held.s.points[held.k]);
+  if (!held) return e.pointerType === "mouse" && on >= 0 ? loupe(where(e)) : null;
+  const { s, k, fresh } = held, at = where(e);
+  if (fresh && !s.who && !s.hand) s.tap = at; else { place(s, k, at); draw(); }
+  loupe(at);
 };
 $("photo").onpointerup = $("photo").onpointercancel = e => {
   if (!held) return;
-  if (held.fresh) advance();
-  $("photo").last = held; held = null;
-  if (e.pointerType !== "mouse") $("loupe").hidden = true;
-  compute();
+  const { s, fresh } = held; $("photo").last = held; held = null;
+  $("loupe").hidden = true;
+  if (!fresh) return compute();
+  s.missed = false;
+  if (!s.who && !s.hand) find(s);
+  if (full(s) || busy(s)) next(); else draw();
 };
 $("photo").onpointerleave = () => { if (!held) $("loupe").hidden = true; };
 $("photo").onkeydown = e => {
   const by = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key], h = $("photo").last;
-  if (!by || !h?.s.points[h.k]) return;  // the arrows move the point that was touched last
+  if (!by || on >= 0 || !h?.s.points[h.k]) return;  // the arrows move the point that was touched last
   e.preventDefault(); const p = h.s.points[h.k]; place(h.s, h.k, [p[0] + by[0], p[1] + by[1]]); draw(); loupe(h.s.points[h.k]);
   clearTimeout(timer); timer = setTimeout(compute, 200);
 };
@@ -388,11 +457,17 @@ $("again").onclick = () => { fail(); show($("video").src && !$("s-mark").hidden 
 for (const b of document.querySelectorAll("[data-by]")) b.onclick = () => { $("video").pause(); $("video").currentTime = Math.max(0, $("video").currentTime + Number(b.dataset.by)); };
 $("take").onclick = take; $("example").hidden = !engine.example; $("example").onclick = example;
 $("second").onclick = () => {  // the first marks and answer stay hidden until the second ones are complete
-  if (first) { steps = first.steps; first = null; on = 0; return compute(); }
-  first = { steps, marks: marks() }; const kinds = steps.filter(s => !s.who).map(s => s.kind);
-  steps = blank().filter(s => s.who !== "ball"); steps.forEach((s, i) => { if (!s.who) s.kind = kinds[i]; }); on = 0; result = null; ++asked; draw();
+  if (first) { steps = first.steps; first = null; return next(); }
+  first = { steps, marks: marks() };
+  steps = blank().filter(s => s.who || first.steps.some(f => f.kind === s.kind && full(f)));
+  for (const f of first.steps) if (f.kind === "other") steps.splice(-2, 0, { kind: "other", hand: true, points: [] });
+  result = null; next();
 };
-for (const b of document.querySelectorAll("[data-goal]")) b.onclick = () => { goal = b.dataset.goal; compute(); };
+for (const b of document.querySelectorAll("[data-more]")) b.onclick = () => {  // a body in front of its foot, or the ball
+  let s = by(b.dataset.more);
+  if (!s) steps.push(s = { who: "ball", points: [] });
+  s.points = []; s.deep = s.who !== "ball"; result = null; next(s); $("s-mark").scrollIntoView();
+};
 for (const t of ["dragover", "dragleave", "drop"]) $("drop").addEventListener(t, e => { e.preventDefault(); $("drop").classList.toggle("over", t === "dragover"); if (t === "drop") load(e.dataTransfer.files[0]); });
 addEventListener("paste", e => { const f = [...e.clipboardData.files][0]; if (f) load(f); });
 addEventListener("resize", () => { if (!$("s-mark").hidden) draw(); });

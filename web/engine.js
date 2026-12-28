@@ -2,8 +2,8 @@
 {
   const waiting = new Map();
   let worker, count = 0;
-  const TEXT = { loading: "بنجهّز البرنامج على جهازك (حوالي 40 ميجا، أول مرة بس). كمّل تعليم عادي.",
-    people: "YOLO بيدوّر على اللاعيبة. كمّل تعليم عادي.", ready: "" };
+  const TEXT = { loading: "بنجهّز البرنامج على جهازك (حوالي 40 ميجا، أول مرة بس). كمّل ضغط عادي.",
+    people: "YOLO بيدوّر على اللاعيبة. كمّل ضغط عادي.", ready: "" };
   const ask = (job, value, move = []) => new Promise((done, failed) => {
     if (!worker) {
       worker = new Worker("worker.js");
@@ -23,6 +23,7 @@
       return ask("picture", { id: crypto.getRandomValues(new Uint32Array(2)).join("-"), pixels: data, width, height, people }, [data.buffer]);
     },
     judge: async body => ask("judge", JSON.stringify(body)),
+    line: async body => ask("line", JSON.stringify(body)),
     example: "example/",
   };
 }

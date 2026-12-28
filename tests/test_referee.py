@@ -5,7 +5,7 @@ from test_offside import camera, marks
 
 from etv import referee
 from etv.offside import Marks, Player
-from etv.paint import snap
+from etv.paint import find_line, snap
 
 
 def draw(lines=(0, 5.5, 16.5), wide=0.12):
@@ -151,3 +151,22 @@ def test_a_cut_to_another_camera_is_not_followed(grass):
     other = np.random.default_rng(9).integers(0, 255, grass.shape, dtype=np.uint8)
     r, states = decide(players(grass), before=other, after=other)
     assert states["moment"] == "none" and r["verdict"] == "offside"
+
+
+def test_one_tap_finds_the_whole_line(grass):
+    for metres in (5.5, 16.5):
+        a, b = camera(metres, 21), camera(metres, 47)
+        tap = (np.array(a) + b) / 2 + 3
+        found = find_line(grass, tap, 10)
+        along = np.subtract(b, a) / np.hypot(*np.subtract(b, a))
+        off = np.abs((found - a) @ [-along[1], along[0]])
+        assert off.max() < 1.5, metres  # both ends are on the paint
+        assert np.hypot(*(found[1] - found[0])) > 0.5 * np.hypot(*np.subtract(b, a))
+    assert find_line(grass, camera(11, 34), 10) is None  # nothing painted there
+
+
+def test_a_picture_without_painted_lines(grass):
+    def stripes(m):  # two edges between light and dark grass, by hand
+        m["lines"] = [{"points": [camera(x, 21), camera(x, 47)], "metres": None} for x in (11, 22)]
+    r, states = decide(grass, change=stripes)
+    assert (r["verdict"], r["gap"], states["lines"]) == ("offside", None, "none")
