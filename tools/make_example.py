@@ -2,6 +2,8 @@
 
 The panorama bends lines. The straight picture of evaluate_offside.py makes players lean, so it
 is turned back to how the camera saw them: a projective change, which keeps lines straight.
+The panorama itself hangs askew by about 18 degrees, so the picture is then levelled like a TV camera:
+turning a camera on its spot is a projective change too.
 """
 import json
 import sys
@@ -9,15 +11,27 @@ from pathlib import Path
 
 import cv2
 import numpy as np
+from scipy.optimize import least_squares
 
 sys.path.insert(0, str(Path(__file__).parent))
 import evaluate_offside as e  # noqa: E402
-from etv import referee  # noqa: E402
+from etv import camera, referee, scene  # noqa: E402
 from etv.offside import Marks  # noqa: E402
 from etv.offside_api import find_people  # noqa: E402
 
 SECOND, OUT = 1856.0, Path("web/example")
 W, H = 1280, 600
+SIZE = 1280, 640  # of the levelled picture
+
+
+def level(ground: np.ndarray, grid: np.ndarray) -> np.ndarray:
+    """The levelled picture -> the askew one, from the askew one's place on the grass."""
+    seen, metres = e.project(np.linalg.inv(ground), grid), np.c_[grid[:, 0], camera.WIDTH - grid[:, 1]]
+    at = lambda c: e.project(camera.to_picture(c[None], W, H)[0], metres)  # noqa: E731
+    fit = least_squares(lambda c: (at(c) - seen).ravel(), [2, 14, 40, 51, -16, 8, -.2], x_scale=[.1, 1, 1, 3, 3, 1, .02])
+    print(f"askew camera {fit.x.round(2).tolist()}, {np.abs(fit.fun).max():.1f} px off at most")
+    straight = np.r_[fit.x[0] * .8, 15, 38, fit.x[3:6], 0]
+    return camera.to_picture(fit.x[None], W, H)[0] @ np.linalg.inv(camera.to_picture(straight[None], *SIZE)[0])
 
 
 def main() -> None:
@@ -33,10 +47,12 @@ def main() -> None:
     terms = lambda q: np.stack([(q[..., 0] / W) ** i * (q[..., 1] / H) ** j for i in range(4) for j in range(4 - i)], -1)  # noqa: E731
     bend = np.linalg.lstsq(terms(at), seen - at, rcond=None)[0]
     print(f"lens took {np.abs(seen - at).max():.1f} px at most; the correction leaves {np.abs(terms(at) @ bend - seen + at).max():.2f} px")
-    x, y = np.meshgrid(np.arange(W, dtype=float), np.arange(H, dtype=float))
-    q = np.stack([x, y], -1)
+    askew = box.h @ np.linalg.inv(turn)  # the askew picture -> metres
+    back = level(askew, grid)
+    x, y = np.meshgrid(np.arange(SIZE[0], dtype=float), np.arange(SIZE[1], dtype=float))
+    q = e.project(back, np.stack([x, y], -1).reshape(-1, 2)).reshape(*x.shape, 2)
     source = ((q + (terms(q) @ bend).clip(-12, 12)) / scale + left).astype(np.float32)
-    ground = box.h @ np.linalg.inv(turn)  # this picture -> metres
+    ground = askew @ back  # this picture -> metres
     images = {n: cv2.remap(box.frame(SECOND + d), source[..., 0], source[..., 1], cv2.INTER_CUBIC)
               for n, d in (("before", -.04), ("now", 0), ("after", .04))}
     OUT.mkdir(parents=True, exist_ok=True)
@@ -45,7 +61,8 @@ def main() -> None:
     now = cv2.imread(str(OUT / "now.jpg"))
     # marked as a visitor would: whole pixels, and the feet by eye on the enlarged picture
     spot = lambda x, y: [[x, y], [x, y]]  # noqa: E731
-    marks = {"goal": "left", "defender": spot(806, 267), "attacker": spot(647, 290),
+    here = lambda *p: e.project(np.linalg.inv(back), [p])[0].round().astype(int).tolist()  # noqa: E731
+    marks = {"goal": "left", "defender": spot(*here(806, 267)), "attacker": spot(*here(647, 290)),
              "lines": {str(m): e.project(np.linalg.inv(ground), [(m, a), (m, b)]).round().tolist()
                        for m, a, b in ((16.5, 17, 48), (5.5, 26, 42), (0, 17, 40))}}
     (OUT / "marks.json").write_text(json.dumps(marks), encoding="utf8")
@@ -57,6 +74,12 @@ def main() -> None:
     shot = referee.Picture(now, find_people(now))
     around = [cv2.imread(str(OUT / f"{n}.jpg")) for n in ("before", "after")]
     r = referee.decide(case, shot, *around)
+    auto = scene.scene_of(shot)
+    print('found by itself:', auto.sure, round(auto.camera.miss, 2), auto.camera.numbers)
+    x = lambda i: e.project(ground, [[shot.people[i][0] + .125 * np.ptp(shot.people[i][[0, 2]]), shot.people[i][3]]])[0, 0]  # noqa: E731
+    tapped = referee.box_of(shot.people, referee.Player(**player("attacker")))
+    one = scene.answer(auto, tapped)
+    print("one tap:", {k: v for k, v in one.items() if k != "lines"}, f"true gap of these two: {x(one['defender']) - x(tapped):.2f} m")
     d, a = e.project(ground, [marks["defender"][0], marks["attacker"][0]])
     print(f"true gap {d[0] - a[0]:.2f} m; the page says {r['verdict']}, {r['gap']} m, margin {r['margin']}")
     for p in r["people"]:

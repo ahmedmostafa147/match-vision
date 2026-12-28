@@ -1,7 +1,7 @@
 // The program of the public page: our own Python files (Pyodide) and YOLO (ONNX Runtime), both
 // inside the visitor's browser. No picture is sent anywhere.
 const PYODIDE = "https://cdn.jsdelivr.net/pyodide/v0.29.5/full/", ORT = "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/";
-const FILES = ["offside.py", "paint.py", "referee.py", "people.py", "bridge.py"];
+const FILES = ["offside.py", "paint.py", "referee.py", "people.py", "camera.py", "scene.py", "bridge.py"];
 const say = state => postMessage({ state });
 let ready, network, turn = Promise.resolve();
 
@@ -37,7 +37,8 @@ async function picture({ id, pixels, width, height, people }) {
   return id;
 }
 
-const jobs = { picture, judge: async text => JSON.parse((await ready).judge(text)), line: async text => JSON.parse((await ready).line(text)) };
+const ask = name => async text => JSON.parse((await ready)[name](text));
+const jobs = { picture, scene: async text => { await ready; say("pitch"); return ask("scene")(text); }, answer: ask("tap"), judge: ask("judge"), line: ask("line") };
 onmessage = ({ data: { n, job, value } }) => {
   ready ??= start();
   turn = turn.then(async () => {  // one after the other: a judgement waits for its pictures

@@ -27,6 +27,7 @@ ALIKE = 0.6  # correlation, 1 is the same: below it a player is not taken for th
 class Picture:
     image: np.ndarray
     people: np.ndarray  # boxes, x1 y1 x2 y2
+    scene: object = None  # what scene.py found in it, kept for the next question
 
 
 # ---- lines -------------------------------------------------------------------------------

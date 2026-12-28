@@ -14,6 +14,7 @@ from starlette.concurrency import run_in_threadpool
 
 from etv.paint import find_line
 from etv.referee import Case, Picture, decide
+from etv.scene import Question, answer, report, scene_of
 
 KEEP = 12  # pictures in memory
 MAX_BYTES = 40 * 1024 * 1024
@@ -68,6 +69,28 @@ def offside(case: Case) -> dict:
         raise HTTPException(404, "الصورة مش موجودة. حطها تاني")
     try:
         return decide(case, found[0], *(p.image if p else None for p in found[1:]))
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from None
+
+
+class Shot(BaseModel):
+    picture: str
+
+
+@router.post("/api/offside/scene")
+def scene(shot: Shot) -> dict:
+    """The pitch, the players and their teams, found without any mark."""
+    if shot.picture not in pictures:
+        raise HTTPException(404, "الصورة مش موجودة. حطها تاني")
+    return report(scene_of(pictures[shot.picture]))
+
+
+@router.post("/api/offside/answer")
+def one_tap(question: Question) -> dict:
+    if question.picture not in pictures:
+        raise HTTPException(404, "الصورة مش موجودة. حطها تاني")
+    try:
+        return answer(scene_of(pictures[question.picture]), question.attacker, question.defender)
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from None
 

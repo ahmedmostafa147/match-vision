@@ -9,6 +9,7 @@ from pydantic import ValidationError
 from etv import people
 from etv.paint import find_line
 from etv.referee import Case, Picture, decide
+from etv.scene import Question, answer, report, scene_of
 
 KEEP = 6  # pictures in memory; a phone has little of it
 pictures: OrderedDict[str, Picture] = OrderedDict()
@@ -43,6 +44,15 @@ def judge(text: str) -> str:
         return json.dumps({"ok": False, "data": {"detail": None}})
     except ValueError as exc:
         return json.dumps({"ok": False, "data": {"detail": str(exc)}})
+
+
+def scene(text: str) -> str:
+    return json.dumps(report(scene_of(pictures[json.loads(text)["picture"]])))
+
+
+def tap(text: str) -> str:
+    q = Question.model_validate_json(text)
+    return json.dumps(answer(scene_of(pictures[q.picture]), q.attacker, q.defender))
 
 
 def line(text: str) -> str:

@@ -46,11 +46,13 @@ video { display: block; width: 100%; max-height: 66vh; background: #000; border-
 #panel > div { grid-column: 1; }
 #ask { font-size: 26px; line-height: 1.3; font-weight: 700; margin: 0 0 4px; }
 #hint { margin: 0; min-height: 3.2em; }
+#panel.wide { grid-template-columns: 1fr; } .wide #sketch { display: none; }
 #sketch { grid-column: 2; grid-row: 1; width: 100%; border-radius: 8px; background: #2f7a45; }
 #sketch path { fill: none; stroke: #fff8; stroke-width: 2; } #sketch .on { stroke: var(--mark); stroke-width: 5; }
 #sketch circle { opacity: .35; } #sketch circle.on { opacity: 1; stroke: var(--mark); stroke-width: 4; }
 #choices .main, #choices .big { min-width: 120px; min-height: 52px; font-size: 18px; }
 #faces { display: flex; gap: 16px; margin: 0 0 12px; } #faces figure { margin: 0; } #faces canvas { display: block; height: 150px; border-radius: 8px; background: #000; }
+.face { padding: 4px; } #faces { flex-wrap: wrap; }
 figcaption { font-size: 14px; color: var(--soft); }
 #ring { position: absolute; width: 44px; height: 44px; margin: -22px 0 0 -22px; border: 4px solid var(--mark); border-radius: 50%; box-shadow: 0 0 0 2px #000a, inset 0 0 0 2px #000a; pointer-events: none; animation: pulse 1s infinite alternate; }
 @keyframes pulse { to { transform: scale(.6); } } @media (prefers-reduced-motion: reduce) { #ring { animation: none; } }
@@ -74,8 +76,8 @@ label.text { display: block; margin-bottom: 14px; max-width: 480px; } label.text
       <b>اختار صورة أو فيديو اللقطة</b>
       <span class="soft">الصورة بتفضل على جهازك. على الكمبيوتر تقدر تلزق Screenshot بـ Ctrl+V.</span></label>
     <div class="row" style="margin-top:16px"><button id="example" class="main" hidden>أول مرة؟ جرّب بلقطة جاهزة</button></div>
-    <p style="margin-top:16px">5 ضغطات والحكم يطلع: على خطوط الملعب، ورجل المهاجم، ورجل آخر مدافع.</p>
-    <p class="soft">اللقطة تكون من جنب الملعب لحظة خروج التمريرة، وباين فيها منطقة الجزاء.</p>
+    <p style="margin-top:16px">ارفع اللقطة، ودوس على المهاجم. البرنامج بيلاقي الملعب والفريقين وآخر مدافع لوحده.</p>
+    <p class="soft">لقطة تلفزيون عادية من جنب الملعب لحظة خروج التمريرة، وباين فيها أي جزء من خطوط الملعب.</p>
   </section>
 
   <section id="s-video" hidden>
@@ -104,12 +106,13 @@ label.text { display: block; margin-bottom: 14px; max-width: 480px; } label.text
       <p id="verdict" role="status"></p>
       <p id="why"></p>
       <label class="text">عنوان للصورة (اختياري)<input type="text" id="headline" maxlength="60" placeholder="مثلاً: الهدف الملغي في الدقيقة 61"></label>
-      <div class="row"><button id="save" class="main">نزّل صورة النتيجة</button></div>
+      <div class="row"><button id="save" class="main">نزّل صورة النتيجة</button><button data-pick="defender">آخر مدافع حد تاني</button><button data-pick="attacker">غيّر المهاجم</button></div>
       <p class="soft">الحساب من كاميرا واحدة، فمش بديل عن الفار. ولو اللقطة من التلفزيون، حقوقها لصاحب البث.</p>
       <details><summary>راجع الحكم وزوّد الدقة</summary>
         <ul id="checks"></ul>
-        <p>النقط والخطوط اللي على الصورة تتسحب، والحكم بيتحسب من جديد.</p>
-        <div class="row"><button data-more="attacker">جسم المهاجم سابق رجله</button><button data-more="defender">جسم المدافع سابق رجله</button>
+        <button id="byhand">علّم الخطوط بإيدك</button>
+        <p data-hand>النقط والخطوط اللي على الصورة تتسحب، والحكم بيتحسب من جديد.</p>
+        <div class="row" data-hand><button data-more="attacker">جسم المهاجم سابق رجله</button><button data-more="defender">جسم المدافع سابق رجله</button>
           <button data-more="ball">علّم الكورة</button><button id="second">خلّي حد تاني يعلّم</button></div>
       </details>
     </div>
@@ -152,9 +155,17 @@ const engine = globalThis.engine ?? {  // the local server; the public page brin
     if (!r.ok) throw new Error("الصورة مش موجودة. حطها تاني");
     return r.json();
   },
+  async post(name, body) {
+    const r = await fetch("/api/offside/" + name, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    if (!r.ok) throw new Error("الصورة مش موجودة. حطها تاني");
+    return r.json();
+  },
+  scene: body => engine.post("scene", body),
+  answer: body => engine.post("answer", body),
 };
 engine.onstate = text => { $("busy").textContent = text; $("busy").hidden = !text; };
 const picture = document.createElement("canvas");
+let auto;  // what the program finds by itself; null when the user marks by hand
 let steps, on, goal, side, result, asked = 0, timer, held, sent = {}, theirs, answered, hidden, first, guide, waiting;
 const final = () => result && ["offside", "onside", "close"].includes(result.verdict);
 
@@ -171,7 +182,7 @@ function load(file) {
     $("video").src = url; return show("s-video");
   }
   $("video").removeAttribute("src");
-  open(url).then(c => { if (keep(c)) sent = { picture: send(c, true) }; }, () => fail("الملف ده مش صورة ولا فيديو.")).finally(() => URL.revokeObjectURL(url));
+  open(url).then(c => { if (keep(c)) { sent = { picture: send(c, true) }; look(); } }, () => fail("الملف ده مش صورة ولا فيديو.")).finally(() => URL.revokeObjectURL(url));
 }
 function send(canvas, people) {
   const id = engine.picture(canvas, people); id.catch(() => {});  // met where the answer is asked for
@@ -190,7 +201,7 @@ async function example() {  // a shot that is already marked, for a visitor with
     $("video").removeAttribute("src"); keep(now); $("about").hidden = false;
     guide = { goal: m.goal, attacker: m.attacker[0], defender: m.defender[0] };  // where to tap, shown by a ring
     for (const [kind, [a, b]] of Object.entries(m.lines)) guide[kind] = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
-    sent = { picture: send(now, true), before: send(before, false), after: send(after, false) }; draw();
+    sent = { picture: send(now, true), before: send(before, false), after: send(after, false) }; look();
   } catch { fail("اللقطة الجاهزة ما فتحتش. اتأكد من النت."); }
 }
 async function take() {  // the picture, and the ones just before and after it to check the moment
@@ -206,6 +217,7 @@ async function take() {  // the picture, and the ones just before and after it t
   v.currentTime = at; $("take").disabled = false;
   if (!keep(now)) return;
   sent = { picture: send(now, true), before: before && send(before, false), after: after && send(after, false) };
+  look();
 }
 const blank = () => [...["16.5", "5.5", "0"].map(kind => ({ kind, points: [] })), { who: "attacker", points: [] }, { who: "defender", points: [] }];
 function keep(source) {
@@ -214,10 +226,81 @@ function keep(source) {
   picture.width = $("view").width = w; picture.height = $("view").height = h;
   picture.getContext("2d").drawImage(source, 0, 0); $("about").hidden = true;
   steps = blank(); on = 0; goal = side = result = first = guide = null; theirs = {}; answered = []; hidden = false; ++asked;
-  show("s-mark"); draw(); return true;
+  auto = {}; show("s-mark"); draw(); return true;
 }
 
-/* 2. The marks: one question at a time */
+/* 2. The program finds everything; the user taps the attacker */
+async function look() {
+  const mine = auto;
+  try { mine.scene = await engine.scene({ picture: await sent.picture }); }
+  catch (e) { if (mine === auto) { mine.failed = true; fail(e instanceof TypeError ? "السيرفر مش بيرد. اتأكد إنه شغال." : e.message); } }
+  if (mine === auto) draw();
+}
+function byHand() { auto = null; result = null; fail(); steps = blank(); next(); }
+function near([x, y]) {  // the players under a finger, the nearest first; on a phone it covers several
+  const css = picture.width / $("view").getBoundingClientRect().width;
+  const all = auto.scene.people.filter(p => !(auto.pick === "defender" && p.id === auto.attacker)).map(({ id, box: [x1, y1, x2, y2] }) => ({ id,
+    out: Math.hypot(Math.max(x1 - x, 0, x - x2), Math.max(y1 - y, 0, y - y2)) / css, mid: Math.hypot(x - (x1 + x2) / 2, (y - (y1 + y2) / 2) / 2) }));
+  return all.filter(p => p.out < 14).sort((a, b) => a.mid - b.mid).slice(0, 4).map(p => p.id);
+}
+function touch(at) {
+  const ids = near(at); auto.empty = !ids.length;
+  if (ids.length === 1) return pick(ids[0]);
+  auto.choose = ids.length ? ids : null; draw();
+}
+async function pick(id) {
+  const mine = auto; fail();
+  mine.choose = null;
+  if (mine.pick === "defender") mine.defender = id; else { mine.attacker = id; mine.defender = null; }
+  mine.pick = null; mine.wait = true; result = null; draw();
+  try {
+    const r = await engine.answer({ picture: await sent.picture, attacker: mine.attacker, defender: mine.defender });
+    if (mine !== auto) return;
+    if (r.verdict === "ask") mine.pick = "defender"; else {
+      const at = i => { const [x1, , x2, y2] = mine.scene.people.find(p => p.id === i).box; return [r.goal === "left" ? x1 : x2, y2]; };
+      result = { ...r, spots: { defender: at(r.defender), attacker: at(r.attacker) }, checks: [
+        { name: "lines", state: "ok", text: "البرنامج لقى الملعب لوحده. اتأكد بعينك إن الخطوط البنفسجي راكبة على خطوط الملعب." },
+        mine.defender != null ? { name: "defender", state: "ok", text: "آخر مدافع إنت اللي اخترته." }
+          : r.keeper === "seen" ? { name: "defender", state: "ok", text: "الحارس باين، وحسبناه قبل آخر مدافع." }
+          : { name: "defender", state: "none", text: "الحارس مش باين، فحسبنا إنه ورا المدافعين. لو كان متقدّم، غيّر آخر مدافع." },
+        { name: "ball", state: "none", text: "راجع بنفسك: الكورة ورا المهاجم، والمهاجم في نص ملعب الخصم." },
+        { name: "moment", state: "none", text: "لحظة التمريرة إنت اللي اخترتها، والبرنامج مش بيراجعها." }] };
+    }
+  } catch (e) { fail(e.message); }
+  mine.wait = false; if (mine === auto) draw();
+}
+function drawAuto(g, scale) {
+  const s = auto.scene;
+  if (s && s.sure) {
+    g.strokeStyle = "#e05cff"; g.lineWidth = 1.6 * scale; g.lineJoin = "round";
+    for (const l of s.lines) { g.beginPath(); l.forEach((p, i) => i ? g.lineTo(...p) : g.moveTo(...p)); g.stroke(); }
+    if (!final()) for (const { box: [x1, , x2, y2], team } of s.people) {  // a coloured shadow under every player
+      g.beginPath(); g.ellipse((x1 + x2) / 2, y2, (x2 - x1) * .55 + 3 * scale, 4 * scale, 0, 0, 7); g.lineWidth = 2.5 * scale;
+      g.strokeStyle = ["#ffd60a", "#4dd2ff", "#ffffff"][team < 0 ? 2 : team]; g.stroke();
+    }
+  }
+  paint(g, scale);
+  let ask = "", hint = "", faces = []; const buttons = [], button = (text, act, cls = "") => { const b = el("button", cls, text); b.onclick = act; buttons.push(b); };
+  const again = () => $("again").click();
+  if (auto.failed) { ask = "البرنامج ما كملش"; button("لقطة تانية", again, "main"); }
+  else if (!s) { ask = "بندوّر على الملعب واللاعيبة"; hint = "ثواني. مش محتاج تعمل حاجة."; }
+  else if (!s.sure) {
+    ask = "ما قدرناش نلاقي الملعب في الصورة دي"; hint = "جرّب لقطة تلفزيون عادية باين فيها جزء أكبر من الخطوط: منطقة الجزاء أو القوس أو دايرة النص.";
+    button("لقطة تانية", again, "main"); button("علّم الخطوط بإيدك", byHand);
+  } else if (auto.wait) ask = "ثواني والحكم يطلع";
+  else if (!final()) {
+    const d = auto.pick === "defender"; ask = d ? "دوس على آخر مدافع" : "دوس على المهاجم";
+    hint = auto.empty ? "ما فيش لاعب هنا. دوس على جسم اللاعب نفسه." : d ? "أقرب مدافع للمرمى، من غير الحارس." : "اللي التمريرة رايحة له. لو الخطوط البنفسجي مش راكبة على خطوط الملعب، علّمها بإيدك.";
+    if (auto.choose) { ask = "مين فيهم؟"; hint = "دوس على صورته."; faces = auto.choose.map(id => face(s.people.find(p => p.id === id).box, "", true, () => pick(id))); button("مش دول", () => { auto.choose = null; draw(); }); }
+    else if (!d) button("الخطوط البنفسجي مش راكبة", byHand);
+  } else { const box = i => s.people.find(p => p.id === i).box; faces = [face(box(result.attacker), "المهاجم", true), face(box(result.defender), "آخر مدافع", true)]; }
+  $("step").textContent = ""; $("ask").textContent = ask; $("hint").textContent = hint; $("panel").hidden = !!final(); $("panel").classList.add("wide");
+  $("sketch").style.visibility = "hidden"; $("choices").replaceChildren(...buttons);
+  ring(guide && s?.sure && !final() && !auto.wait && !auto.pick && !auto.choose ? guide.attacker : null);
+  $("faces").hidden = !faces.length; $("faces").replaceChildren(...faces); closing();
+}
+
+/* 3. Marks by hand, when the program cannot: one question at a time */
 const full = s => s.points.length === 2, busy = s => !!s.tap && !full(s) && !s.hand, by = who => steps.find(s => s.who === who);
 function next(back) {  // back: the step to stay on, when something went wrong there
   const lines = steps.filter(s => !s.who), left = lines.filter(s => !s.skip).length;
@@ -290,24 +373,27 @@ function reason() {
   if (!final()) return "";
   const { gap, margin, verdict } = result;
   const size = gap == null ? "" : `الفرق ${cm(Math.abs(gap))}، والغلط الممكن ${cm(margin)}. `;
-  const loose = result.checks.find(c => c.name === "lines").state === "none" ? " ده لو الخطين اللي علّمتهم موازيين لخط المرمى فعلًا." : "";
-  return size + (verdict === "close" ? (result.checks.some(c => c.state === "bad") ? "فيه فحص ما نجحش." : "الفرق أصغر من دقة التعليم في الصورة.") : verdict === "offside" ? "المهاجم أقرب للمرمى من المدافع." : "المهاجم مش سابق المدافع.") + loose;
+  const loose = !auto && result.checks.find(c => c.name === "lines").state === "none" ? " ده لو الخطين اللي علّمتهم موازيين لخط المرمى فعلًا." : "";
+  return size + (verdict === "close" ? (result.checks.some(c => c.state === "bad") ? "فيه فحص ما نجحش." : "الفرق أصغر من دقة الصورة.") : verdict === "offside" ? "المهاجم أقرب للمرمى من المدافع." : "المهاجم مش سابق المدافع.") + loose;
 }
 
+const spots = who => auto ? [result.spots[who], result.spots[who]] : (first ? first.steps : steps).find(s => s.who === who).points;
 function paint(g, scale) {  // the lines and the players, on a picture drawn from (0, 0)
   if (!final()) return;
   for (const [who, colour] of [["defender", BLUE], ["attacker", RED]]) {
-    const { line, band } = result.lines[who];
-    g.fillStyle = colour + "40"; g.beginPath(); g.moveTo(...band[0][0]); g.lineTo(...band[0][1]); g.lineTo(...band[1][1]); g.lineTo(...band[1][0]); g.fill();
+    const { line, band } = auto ? { line: result.lines[who] } : result.lines[who];
+    if (band) { g.fillStyle = colour + "40"; g.beginPath(); g.moveTo(...band[0][0]); g.lineTo(...band[0][1]); g.lineTo(...band[1][1]); g.lineTo(...band[1][0]); g.fill(); }
     g.strokeStyle = colour; g.lineWidth = 2.5 * scale; g.setLineDash([]); g.beginPath(); g.moveTo(...line[0]); g.lineTo(...line[1]); g.stroke();
-    const [part, ground] = (first ? first.steps : steps).find(s => s.who === who).points;
+    const [part, ground] = spots(who);
     if (ground[1] - part[1] > 4) { g.lineWidth = 2 * scale; g.setLineDash([6 * scale, 4 * scale]); g.beginPath(); g.moveTo(...part); g.lineTo(...ground); g.stroke(); g.setLineDash([]); }
     g.fillStyle = colour; g.beginPath(); g.arc(...part, 4 * scale, 0, 7); g.fill();
   }
 }
 function draw() {
   const g = $("view").getContext("2d"), scale = picture.width / ($("view").getBoundingClientRect().width || picture.width);
-  g.drawImage(picture, 0, 0); paint(g, scale);
+  g.drawImage(picture, 0, 0);
+  if (auto) return drawAuto(g, scale);
+  paint(g, scale);
   const straight = result && !first ? [...result.marked] : null;  // as moved onto the paint
   steps.forEach((s, i) => {
     const colour = s.who === "attacker" ? RED : s.who === "ball" ? "#fff" : s.who ? BLUE : YELLOW;
@@ -319,10 +405,11 @@ function draw() {
   if (who) { const [x1, y1, x2, y2] = who.box; for (const [c, w] of [["#000", 6], [YELLOW, 3]]) { g.strokeStyle = c; g.lineWidth = w * scale; g.strokeRect(x1 - 3 * scale, y1 - 3 * scale, x2 - x1 + 6 * scale, y2 - y1 + 6 * scale); } }
   question(who);
 }
-function face(box, text, framed) {  // a close-up of one person; the frame tells two people close together apart
+function face(box, text, framed, act) {  // a close-up of one person; the frame tells two people close together apart
   const [x1, y1, x2, y2] = box, h = (y2 - y1) * 1.3, w = Math.max(h * .7, (x2 - x1) * 1.3), c = document.createElement("canvas"), f = el("figure");
   c.height = 300; c.width = Math.round(300 * w / h); c.getContext("2d").drawImage(picture, (x1 + x2 - w) / 2, (y1 + y2 - h) / 2, w, h, 0, 0, c.width, c.height);
   if (framed) { const k = 300 / h, g = c.getContext("2d"); g.strokeStyle = YELLOW; g.lineWidth = 6; g.strokeRect((w - x2 + x1) / 2 * k, (h - y2 + y1) / 2 * k, (x2 - x1) * k, (y2 - y1) * k); }
+  if (act) { const b = el("button", "face"); b.setAttribute("aria-label", "اللاعب ده"); b.onclick = act; b.append(c); return b; }
   f.append(c, el("figcaption", "", text)); return f;
 }
 function question(who) {  // what is asked now, and the possible answers
@@ -363,10 +450,19 @@ function question(who) {  // what is asked now, and the possible answers
   $("sketch").style.transform = (guide?.goal ?? toward(steps.filter(s => !s.who && full(s)), picture.height / 2)) === "left" ? "scaleX(-1)" : "";  // like the picture
   for (const e of document.querySelectorAll("#sketch [data-on]")) { e.classList.toggle("on", e.dataset.on === light[0]); e.style.display = light.includes(e.dataset.on) ? "" : "none"; }
   $("faces").hidden = !faces.length; $("faces").replaceChildren(...faces);
-  const at = guide && s && !s.tap && !s.points.length ? guide[s.who ?? s.kind] : null; $("ring").hidden = !at;
+  ring(guide && s && !s.tap && !s.points.length ? guide[s.who ?? s.kind] : null);
+  $("panel").classList.remove("wide"); closing();
+}
+function ring(at) {  // shows where to tap in the ready shot
+  $("ring").hidden = !at;
   if (at) { $("ring").style.left = `${at[0] / picture.width * 100}%`; $("ring").style.top = `${at[1] / picture.height * 100}%`; }
+}
+function closing() {  // the answer, the same for both ways
+  (final() ? $("why") : $("result")).after($("faces"));
   $("result").hidden = !final();
   if (!final()) return;
+  for (const e of document.querySelectorAll("[data-hand]")) e.hidden = !!auto;
+  for (const e of [$("byhand"), ...document.querySelectorAll("[data-pick]")]) e.hidden = !auto;
   $("verdict").textContent = WORDS[result.verdict][0]; $("why").textContent = reason();
   $("checks").replaceChildren(...result.checks.map(c => el("li", c.state, c.text)));
   $("second").textContent = first ? "إلغاء التعليم التاني" : "خلّي حد تاني يعلّم";
@@ -384,6 +480,7 @@ function loupe([x, y]) {
 $("photo").onmousedown = e => e.preventDefault();  // the focus would scroll the page, and the next tap would miss
 $("photo").onpointerdown = e => {
   if (e.button) return;
+  if (auto) { if (auto.scene && auto.scene.sure && !auto.wait && !final()) touch(where(e)); return; }
   $("photo").focus({ preventScroll: true });
   const at = where(e), css = picture.width / $("view").getBoundingClientRect().width, s = steps[on];
   if (s) {
@@ -398,7 +495,7 @@ $("photo").onpointerdown = e => {
   $("photo").setPointerCapture(e.pointerId); $("ring").hidden = true; loupe(at);
 };
 $("photo").onpointermove = e => {
-  if (!held) return e.pointerType === "mouse" && on >= 0 ? loupe(where(e)) : null;
+  if (!held) return e.pointerType === "mouse" && on >= 0 && !auto ? loupe(where(e)) : null;
   const { s, k, fresh } = held, at = where(e);
   if (fresh && !s.who && !s.hand) s.tap = at; else { place(s, k, at); draw(); }
   loupe(at);
@@ -420,7 +517,7 @@ $("photo").onkeydown = e => {
   clearTimeout(timer); timer = setTimeout(compute, 200);
 };
 
-/* 3. The picture for a post: 1080 x 1350, the whole shot and a close-up of the two players */
+/* 4. The picture for a post: 1080 x 1350, the whole shot and a close-up of the two players */
 function post() {
   const c = document.createElement("canvas"), g = c.getContext("2d"), W = c.width = 1080, H = c.height = 1350, pad = 40;
   const w = picture.width, h = picture.height, [word, colour] = WORDS[result.verdict], title = $("headline").value.trim();
@@ -436,7 +533,7 @@ function post() {
     g.imageSmoothingQuality = "high"; g.drawImage(picture, 0, 0); paint(g, 1.6 / k); g.restore();
   };
   const foot = H - 210, wide = Math.min(W * h / w, (foot - y) * .55);
-  const cut = w * wide / W, feet = (first ? first.steps : steps).filter(s => s.who === "defender" || s.who === "attacker").flatMap(s => s.points), xs = feet.map(p => p[0]), ys = feet.map(p => p[1]);
+  const cut = w * wide / W, feet = ["defender", "attacker"].flatMap(spots), xs = feet.map(p => p[0]), ys = feet.map(p => p[1]);
   const midX = (Math.min(...xs) + Math.max(...xs)) / 2, midY = (Math.min(...ys) + Math.max(...ys)) / 2;
   const clamp = (v, size, all) => Math.max(0, Math.min(all - size, v - size / 2));
   shot(0, clamp(midY, cut, h), w, cut, y, wide); y += wide + 12;
@@ -456,6 +553,8 @@ $("file").onchange = () => { load($("file").files[0]); $("file").value = ""; };
 $("again").onclick = () => { fail(); show($("video").src && !$("s-mark").hidden ? "s-video" : "s-file"); };
 for (const b of document.querySelectorAll("[data-by]")) b.onclick = () => { $("video").pause(); $("video").currentTime = Math.max(0, $("video").currentTime + Number(b.dataset.by)); };
 $("take").onclick = take; $("example").hidden = !engine.example; $("example").onclick = example;
+$("byhand").onclick = byHand;
+for (const b of document.querySelectorAll("[data-pick]")) b.onclick = () => { auto.pick = b.dataset.pick; auto.empty = false; auto.choose = null; result = null; draw(); $("s-mark").scrollIntoView(); };
 $("second").onclick = () => {  // the first marks and answer stay hidden until the second ones are complete
   if (first) { steps = first.steps; first = null; return next(); }
   first = { steps, marks: marks() };

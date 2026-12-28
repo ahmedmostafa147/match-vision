@@ -1,12 +1,33 @@
 # Offside line
 
-Tap the pitch lines, the attacker's foot and the last defender's foot on a picture or a video. The page
-answers **offside**, **not offside**, or **too close to call from this shot**, with the margin of error.
+Add a picture or a video and tap the attacker. The page finds the pitch, the two teams and the last
+defender by itself, and answers **offside**, **not offside**, or **too close to call from this shot**, with
+the margin of error.
 
 Everything runs inside the browser: the Python checks on Pyodide, and YOLO11 on ONNX Runtime Web.
 There is no server, and no picture leaves the visitor's device.
 
 ## How it works
+1. **Paint.** Long thin filters at 18 angles find bright bars with darker grass on both sides.
+2. **Camera.** About 15,000 cameras (zoom, place, direction) are compared with that paint: the drawn
+   pitch must lie on the paint and the paint on the drawn pitch. The best are improved with
+   Levenberg-Marquardt. The result is drawn over the picture, so a wrong one is seen at once, and the
+   page says so when no camera fits.
+3. **Teams.** YOLO finds the players, and their shirts are put into two groups; an odd shirt in the
+   penalty area is the goalkeeper. The user can choose another defender.
+4. **Answer.** The gap is computed 4000 times with other cameras that also fit the paint, and other
+   places of the arm and the foot in the player's box. A side is named only when 99% agree.
+
+### Measured
+70 pictures made from one match (118575 of SoccerTrack v2) that were not used for any setting, 40 of them
+turned to the usual places of TV cameras. The page accepted 45 and said "pitch not found" for 25. All of
+the accepted ones were in the right place on the pitch. The mistake in the gap between two places was 14 to
+17 cm in the middle case. The stated margin held for 97% of the pairs from TV places and 92% from the
+low camera of the match; in the worst single picture for only 19%, so look at the drawn lines.
+Real TV footage: one shot, right against a camera fitted by hand. Teams: checked by eye on five pictures.
+
+## Marking by hand
+When the pitch is not found, the lines and feet can be tapped one by one.
 1. Lines that are parallel on the pitch meet in one point of the picture (the vanishing point). The
    offside line of a player goes through that point, so the camera does not need calibration.
 2. One tap on a line is enough: the page looks for the best direction through the tap, follows the
@@ -18,7 +39,7 @@ There is no server, and no picture leaves the visitor's device.
 5. The result is computed again for 2000 slightly moved sets of marks. A side is named only when
    99% of them agree.
 
-## Measured
+### Measured by hand marks
 One match (118575 of SoccerTrack v2, first half), both penalty areas, straightened pictures 1920
 pixels wide, three lines on the paint, marks wrong by about 2 pixels, 60 tries per row. The two
 spots compared are computed, not real players.
@@ -44,7 +65,9 @@ missed roughly 5 to 8 of about 250 players, counted by eye, mostly behind anothe
 is not a replacement for VAR.
 
 ## Files
-- `etv/offside.py`: the geometry
+- `etv/camera.py`: finds the pitch and the camera
+- `etv/scene.py`: teams, last defender, and the answer after one tap
+- `etv/offside.py`: the geometry of the marks by hand
 - `etv/paint.py`: moves a line onto the paint
 - `etv/referee.py`: the checks and the final answer
 - `etv/people.py`: what goes into YOLO and what comes out

@@ -15,7 +15,7 @@ SITE, WEB, CODE = ROOT / "site", ROOT / "web", ROOT / "src/etv"
 MODEL = ROOT / "models/yolo11n.onnx"
 HOME = "https://offside-line.vercel.app"  # link previews need the full address
 TITLE = "خط التسلل: حكم من صورة، وهامش الغلط معاه"
-ABOUT = "علّم خطين ولاعبين، والبرنامج يراجع تعليمك ويقول تسلل ولا لأ، أو يقول إن اللقطة ما تكفيش."
+ABOUT = "ارفع لقطة ودوس على المهاجم. البرنامج يلاقي الملعب والفريقين وآخر مدافع، ويقول تسلل ولا لأ، أو يقول إن اللقطة ما تكفيش."
 FOOT = """
   <footer class="soft" style="margin-top:32px;padding-top:16px;border-top:1px solid var(--line)">
     <p>كل الحساب بيحصل على جهازك: صورتك ما بتتبعتش لأي سيرفر.</p>
@@ -36,7 +36,7 @@ def build() -> None:
     shutil.rmtree(SITE, ignore_errors=True)
     shutil.copytree(WEB, SITE, ignore=shutil.ignore_patterns("bridge.py"))
     (SITE / "etv").mkdir()
-    for name in ("offside.py", "paint.py", "referee.py", "people.py"):
+    for name in ("offside.py", "paint.py", "referee.py", "people.py", "camera.py", "scene.py"):
         shutil.copy(CODE / name, SITE / "etv")
     shutil.copy(WEB / "bridge.py", SITE / "etv")
     shutil.copy(MODEL, SITE)

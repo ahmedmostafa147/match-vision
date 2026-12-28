@@ -2,8 +2,8 @@
 {
   const waiting = new Map();
   let worker, count = 0;
-  const TEXT = { loading: "بنجهّز البرنامج على جهازك (حوالي 40 ميجا، أول مرة بس). كمّل ضغط عادي.",
-    people: "YOLO بيدوّر على اللاعيبة. كمّل ضغط عادي.", ready: "" };
+  const TEXT = { loading: "بنجهّز البرنامج على جهازك (حوالي 40 ميجا، أول مرة بس).",
+    people: "بندوّر على اللاعيبة.", pitch: "بندوّر على خطوط الملعب.", ready: "" };
   const ask = (job, value, move = []) => new Promise((done, failed) => {
     if (!worker) {
       worker = new Worker("worker.js");
@@ -24,6 +24,8 @@
     },
     judge: async body => ask("judge", JSON.stringify(body)),
     line: async body => ask("line", JSON.stringify(body)),
+    scene: async body => ask("scene", JSON.stringify(body)),
+    answer: async body => ask("answer", JSON.stringify(body)),
     example: "example/",
   };
 }
