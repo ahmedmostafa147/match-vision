@@ -106,13 +106,10 @@ class Seen(NamedTuple):
 
 def find_players(video: Path, keypoints: Path, progress: Progress = print_progress) -> Seen:
     with av.open(str(video)) as v:
-        size = w, h = v.streams.video[0].cctx.width, v.streams.video[0].cctx.height
+        size = w, _ = v.streams.video[0].cctx.width, v.streams.video[0].cctx.height
     pitch = read_pitch(keypoints, size)
-    first, last = pitch.rows()
-    # Room above the pitch for the bodies of the players on the far line.
-    look = max(0, int(first - 0.07 * h)), min(h, int(last + 0.02 * h))
-    rows = detect_once(video, imgsz=min(4096, -(-w // 32) * 32), rows=look, progress=progress)
-    return Seen(*on_pitch(rows, pitch), size, (first, last))
+    rows = detect_once(video, pitch.crop(), imgsz=min(4096, -(-w // 32) * 32), progress=progress)
+    return Seen(*on_pitch(rows, pitch), size, pitch.rows())
 
 
 players = lru_cache(2)(find_players)

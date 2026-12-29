@@ -12,7 +12,6 @@ import numpy as np
 from etv.pitch import Pitch
 
 HZ = 5  # images looked at per second
-ROWS = (80, 740)  # the part of a SoccerTrack panorama that holds the pitch
 LEAST = 0.1  # confidence; on_pitch() chooses again, so this only has to be low enough
 PIECE = 1024 ** 2
 gpu = threading.Lock()  # a 4 GB card handles one video at a time
@@ -24,9 +23,9 @@ def print_progress(done: int, total: int) -> None:
         print(f"{done} of {total} images", flush=True)
 
 
-def detect(video: Path, model: str = "models/yolo11n.pt", imgsz: int = 4096,
-           rows: tuple[int, int] = ROWS, progress: Progress = print_progress) -> np.ndarray:
-    """One row per person: image number, foot x, foot y, confidence.
+def detect(video: Path, rows: tuple[int, int], model: str = "models/yolo11n.pt", imgsz: int = 4096,
+           progress: Progress = print_progress) -> np.ndarray:
+    """One row per person: image number, foot x, foot y, confidence. `rows` is Pitch.crop().
 
     Image n is the first frame at or after n / HZ seconds. Counting frames instead would
     drift: at 24 frames per second by 2 minutes in a half. `progress` may raise to stop.
@@ -69,8 +68,8 @@ def fingerprint(path: Path) -> str:
     return seen.hexdigest()
 
 
-def detect_once(video: Path, model: str = "models/yolo11n.pt", imgsz: int = 4096,
-                rows: tuple[int, int] = ROWS, progress: Progress = print_progress) -> np.ndarray:
+def detect_once(video: Path, rows: tuple[int, int], model: str = "models/yolo11n.pt", imgsz: int = 4096,
+                progress: Progress = print_progress) -> np.ndarray:
     """detect(), saved in runs/ so that only the first call for a video is slow.
 
     The file is named after everything that changes the result, so it is never used for another
@@ -84,7 +83,7 @@ def detect_once(video: Path, model: str = "models/yolo11n.pt", imgsz: int = 4096
     if not saved.exists():
         saved.parent.mkdir(exist_ok=True)
         part = saved.with_suffix(".part.npy")
-        np.save(part, detect(video, model, imgsz, rows, progress))
+        np.save(part, detect(video, rows, model, imgsz, progress))
         saved.with_suffix(".json").write_text(
             json.dumps({"name": Path(video).name} | made_with, ensure_ascii=False, indent=1), encoding="utf8")
         os.replace(part, saved)

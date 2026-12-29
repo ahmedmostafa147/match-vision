@@ -56,7 +56,7 @@ def settled(client, match_id):
     raise AssertionError("still running")
 
 
-def attack(video, model="", imgsz=0, rows=None, progress=None):
+def attack(video, rows=None, model="", imgsz=0, progress=None):
     """In place of the model: ten players walk to the left goal between seconds 4 and 8."""
     pitch, out = Pitch(np.array(list(marked().values())),
                        np.array([xy for _, xy in LANDMARKS.values()], float), (1024, 360)), []

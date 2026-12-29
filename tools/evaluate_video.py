@@ -82,7 +82,7 @@ def main() -> None:
 
     raw = args.root / "raw" / args.match
     pitch = read_pitch(raw / f"{args.match}_keypoints.json")
-    _, found = on_pitch(detect_once(video, args.model, args.imgsz), pitch, args.conf)
+    _, found = on_pitch(detect_once(video, pitch.crop(), args.model, args.imgsz), pitch, args.conf)
     count = len(found)
 
     half = load_match(args.root, args.match)[args.half - 1]

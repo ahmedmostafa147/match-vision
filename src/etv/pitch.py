@@ -119,3 +119,12 @@ class Pitch:
         """The first and the last image row of the pitch, by its lines and the known points."""
         y = np.r_[self.pixels(MARKINGS[0])[:, 1], self.marked[:, 1]].clip(0, self.height)
         return float(y.min()), float(y.max())
+
+    def crop(self) -> tuple[int, int]:
+        """The image rows to look for players in, with room for the bodies on the far line.
+
+        Everything that detects players must use these: 3 rows more or less moved the clips of one
+        half from 25 to 30, so a measurement on other rows is not about the program.
+        """
+        first, last = self.rows()
+        return max(0, int(first - 0.07 * self.height)), min(self.height, int(last + 0.02 * self.height))

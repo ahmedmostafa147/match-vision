@@ -47,3 +47,11 @@ def test_metres_go_back_to_the_same_pixels():
     pitch = Pitch(panorama(known), known, SIZE)
     new = grid((7, 33, 60, 98), (5, 40, 63))
     np.testing.assert_allclose(pitch(pitch.pixels(new)), new, atol=1e-6)
+
+
+def test_looks_for_players_a_little_above_the_far_line():
+    pitch = Pitch(panorama(np.array([xy for _, xy in LANDMARKS.values()], float)),
+                  np.array([xy for _, xy in LANDMARKS.values()], float), (4096, 1440))
+    (first, last), (top, bottom) = pitch.rows(), pitch.crop()
+    assert 90 < first - top < 110 and 0 < bottom - last < 40  # a far player is about 60 rows tall
+    assert bottom <= 1440 and isinstance(top, int) and isinstance(bottom, int)

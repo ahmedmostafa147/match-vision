@@ -5,6 +5,8 @@ import pytest
 
 from etv import players
 
+ROWS = (80, 740)
+
 
 @pytest.fixture
 def looked(tmp_path, monkeypatch):
@@ -12,8 +14,8 @@ def looked(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     calls = []
 
-    def detect(video, model, imgsz, rows, progress):
-        calls.append((video, model, imgsz, rows))
+    def detect(video, rows, model, imgsz, progress):
+        calls.append((video, rows, model, imgsz))
         return np.array([[len(calls), 0, 0, -1]])
     monkeypatch.setattr(players, "detect", detect)
     return calls
@@ -27,20 +29,20 @@ def film(folder, content, name="match.mp4"):
 
 def test_the_same_video_is_looked_at_once(looked, tmp_path):
     video = film(tmp_path / "a", b"first" * 1000)
-    first = players.detect_once(video, "yolo.pt")
-    np.testing.assert_array_equal(players.detect_once(video, "yolo.pt"), first)
+    first = players.detect_once(video, ROWS, "yolo.pt")
+    np.testing.assert_array_equal(players.detect_once(video, ROWS, "yolo.pt"), first)
     moved = tmp_path / "other name.mp4"
     shutil.copyfile(video, moved)
-    np.testing.assert_array_equal(players.detect_once(moved, "yolo.pt"), first)
+    np.testing.assert_array_equal(players.detect_once(moved, ROWS, "yolo.pt"), first)
     assert len(looked) == 1
 
 
 def test_another_video_with_the_same_name_is_looked_at_again(looked, tmp_path):
     a = film(tmp_path / "a", b"first" * 1000)
     b = film(tmp_path / "b", b"other" * 1000)  # the same length too
-    assert players.detect_once(a, "yolo.pt")[0, 0] == 1
-    assert players.detect_once(b, "yolo.pt")[0, 0] == 2
-    assert players.detect_once(a, "yolo.pt")[0, 0] == 1
+    assert players.detect_once(a, ROWS, "yolo.pt")[0, 0] == 1
+    assert players.detect_once(b, ROWS, "yolo.pt")[0, 0] == 2
+    assert players.detect_once(a, ROWS, "yolo.pt")[0, 0] == 1
 
 
 def test_a_change_anywhere_in_a_large_video_is_seen(tmp_path):
@@ -55,8 +57,8 @@ def test_a_change_anywhere_in_a_large_video_is_seen(tmp_path):
 def test_other_settings_are_looked_at_again(looked, tmp_path):
     video = film(tmp_path / "a", b"first" * 1000)
     model, retrained = film(tmp_path / "m", b"x", "yolo.pt"), film(tmp_path / "n", b"y", "yolo.pt")
-    players.detect_once(video, model)
-    players.detect_once(video, model, imgsz=640)
-    players.detect_once(video, model, rows=(77, 739))
-    players.detect_once(video, retrained)
+    players.detect_once(video, ROWS, model)
+    players.detect_once(video, ROWS, model, imgsz=640)
+    players.detect_once(video, (77, 739), model)
+    players.detect_once(video, ROWS, retrained)
     assert len(looked) == 4
