@@ -16,7 +16,7 @@ async function start() {
   await py.loadPackage(["numpy", "opencv-python", "pydantic"], { messageCallback() {} });
   py.FS.mkdirTree("/home/pyodide/etv");
   for (const name of FILES) {
-    const r = await fetch("etv/" + name);
+    const r = await fetch("etv/" + name, { cache: "no-cache" });
     if (!r.ok) throw new Error(name);
     py.FS.writeFile("/home/pyodide/etv/" + name, await r.text());
   }

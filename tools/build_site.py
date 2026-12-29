@@ -4,6 +4,7 @@
     .venv\\Scripts\\python tools\\build_site.py --serve    # build, and open http://127.0.0.1:8100
 """
 import argparse
+import hashlib
 import http.server
 import json
 import shutil
@@ -53,6 +54,9 @@ def build() -> None:
     page = swap(page, "</main>", FOOT.lstrip("\n"))
     page = swap(page, "<script>\n{\n", '<script src="engine.js"></script>\n<script>\n{\n')
     (SITE / "index.html").write_text(page, encoding="utf8", newline="\n")
+    program = [SITE / "worker.js", *sorted((SITE / "etv").iterdir())]
+    version = hashlib.sha256(b"".join(f.read_bytes().replace(b"\r\n", b"\n") for f in program)).hexdigest()[:12]
+    (SITE / "version.txt").write_text(version)  # engine.js looks here for a newer program
     size = sum(f.stat().st_size for f in SITE.rglob("*") if f.is_file())
     print(f"{SITE}: {size / 1e6:.1f} MB")
 

@@ -9,8 +9,8 @@ W, H = 1080, 608
 NEAR_GOAL = np.array([[2.6, 13, 28.5, 14, -43, 25.5, 0]])  # high, close to the penalty area
 
 
-def drawn(net: bool) -> tuple[np.ndarray, np.ndarray]:
-    rng, h = np.random.default_rng(0), camera.to_picture(NEAR_GOAL, W, H)[0]
+def drawn(net: bool, numbers=NEAR_GOAL) -> tuple[np.ndarray, np.ndarray]:
+    rng, h = np.random.default_rng(0), camera.to_picture(numbers, W, H)[0]
     image = np.clip(np.array([50, 120, 60]) + rng.normal(0, 5, (H, W, 1)), 0, 255).astype(np.uint8)
     for line in camera.pitch(.5):
         q = np.c_[line, np.ones(len(line))] @ h.T
@@ -52,6 +52,25 @@ def test_four_lines_give_the_camera():
     found = camera.from_lines(lines, W, H)
     assert np.abs((found - c) / camera.STEP).max(1).min() < .05
     assert len(camera.from_lines(lines[:3], W, H)) == 0
+
+
+def test_three_lines_give_the_camera_of_a_close_view():
+    c = np.array([6.3, 96, 29, 100, -45, 19.5, 0.])
+    back = np.linalg.inv(camera.to_picture(c[None], W, H)[0])
+    lines = np.array([[1, 0, -99.5], [0, 1, -24.84], [0, 1, -43.16]]) @ back  # the 6-yard box
+    lines /= np.hypot(lines[:, 0], lines[:, 1])[:, None]
+    found = camera.from_three(lines, W, H)
+    assert np.abs((found - c) / camera.STEP).max(1).min() < .1
+    assert len(camera.from_three(lines[:2], W, H)) == 0
+
+
+@pytest.mark.parametrize("numbers", [[6.5, 97, 33, 85, -42, 14, 0], [5.8, 100.3, 34.9, 104.6, -38.9, 13.2, 0]])
+def test_finds_the_6_yard_box_filling_the_picture(numbers):
+    image, h = drawn(False, np.array([numbers], float))
+    found = camera.locate(image, np.zeros((0, 4)))
+    pixels = np.array([(300, 300), (540, 420), (700, 250)], float)
+    true = cv2.perspectiveTransform(pixels[None], np.linalg.inv(h))[0]
+    assert found.miss < .8 and np.abs(found.metres(pixels) - true).max() < .5
 
 
 def test_little_paint_is_loose():
