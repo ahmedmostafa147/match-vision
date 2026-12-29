@@ -18,6 +18,7 @@ from etv.attacks import find_attacks, limits
 from etv.players import HZ, average_x, detect_once, on_pitch, read_pitch
 from etv.soccertrack import FPS, load_match, read_players
 from evaluate_attacks import measure, show, tune
+from record import add_json, save
 
 STEP = FPS // HZ  # video frames from one image to the next
 MATCHED = 3.0  # metres
@@ -77,10 +78,14 @@ def main() -> None:
     parser.add_argument("--from-minute", type=float, default=0)
     parser.add_argument("--to-minute", type=float, default=1e6)
     parser.add_argument("--tune", action="store_true")
+    add_json(parser)
     args = parser.parse_args()
     video = args.video or args.root / f"mot/clips/{args.match}.mp4"
 
     raw = args.root / "raw" / args.match
+    inputs = (video, args.model, raw / f"{args.match}_keypoints.json", raw / f"{args.match}_tracker_box_data.xml",
+              args.root / f"bas/{args.match}/{args.match}_12_class_events.json",
+              args.root / f"ball/{args.match}_{('1st', '2nd')[args.half - 1]}_ball.npz")
     pitch = read_pitch(raw / f"{args.match}_keypoints.json")
     _, found = on_pitch(detect_once(video, pitch.crop(), args.model, args.imgsz), pitch, args.conf)
     count = len(found)
@@ -98,10 +103,13 @@ def main() -> None:
     use = [(f, true[n]) for f, n in zip(found, frames) if 0 <= n < len(true) and len(true[n])]
     gaps = [pair(f, t) for f, t in use]
     hits, players = sum(map(len, gaps)), sum(len(t) for _, t in use)
+    result = {"first_frame": first, "images": len(use), "players": players, "players_found": hits,
+              "extra_per_image": (sum(len(f) for f, _ in use) - hits) / len(use),
+              "place_error_m": np.median(np.concatenate(gaps))}
     print(f"{len(use)} images, imgsz {args.imgsz}, conf {args.conf}\n"
           f"players found: {hits} of {players} ({hits / players:.1%}), extra people per image: "
-          f"{(sum(len(f) for f, _ in use) - hits) / len(use):.1f}\n"
-          f"place error, median: {np.median(np.concatenate(gaps)):.2f} m")
+          f"{result['extra_per_image']:.1f}\n"
+          f"place error, median: {result['place_error_m']:.2f} m")
 
     # Put the video on the same clock as the true positions, one sample every STEP frames.
     signal = np.full(len(half.players), np.nan)
@@ -109,8 +117,10 @@ def main() -> None:
         if 0 <= n < len(signal):
             signal[n] = x
     ok = ~np.isnan(signal)
-    print(f"average position: error median {np.median(abs(signal - half.players)[ok]) * 105:.2f} m, "
-          f"correlation {np.corrcoef(signal[ok], half.players[ok])[0, 1]:.3f}")
+    result |= {"average_error_m": np.median(abs(signal - half.players)[ok]) * 105,
+               "average_correlation": np.corrcoef(signal[ok], half.players[ok])[0, 1]}
+    print(f"average position: error median {result['average_error_m']:.2f} m, "
+          f"correlation {result['average_correlation']:.3f}")
 
     seen = np.flatnonzero(ok)
     window = slice(seen[0], seen[-1] + 1)
@@ -120,18 +130,23 @@ def main() -> None:
     half.ball, true_x, video_x = half.ball[window], half.players[window], signal[window]
     if len(video_x) < 5 * 60 * half.hz:  # too short for percentages: list the attacks
         for name, x in (("true places", true_x), ("video", video_x)):
-            print(f"{name:12}", *(f"{c.side} {c.start + start:.0f}-{c.end + start:.0f}s"
-                                  for c in find_attacks(x, half.hz, **STEP_2)))
+            result[name] = [f"{c.side} {c.start + start:.0f}-{c.end + start:.0f}s"
+                            for c in find_attacks(x, half.hz, **STEP_2)]
+            print(f"{name:12}", *result[name])
+        save(args, result, *inputs)
         return
-    half.players = true_x
-    show("true places, their own limits", measure([half], **limits(true_x, half.hz)))
-    half.players = video_x
-    show("video, limits from step 2", measure([half], **STEP_2))
-    show("video, limits of the whole video", measure([half], **limits(whole, HZ)))
+    for name, x, used in (("true places, their own limits", true_x, limits(true_x, half.hz)),
+                          ("video, limits from step 2", video_x, STEP_2),
+                          ("video, limits of the whole video", video_x, limits(whole, HZ))):
+        half.players = x
+        result[name] = measure([half], **used) | {"limits": used}
+        show(name, result[name])
     if args.tune:
         best, params = tune([half], GRID, target="build_up")
+        result["tuned on this video"] = best | {"limits": params}
         print("chosen on this video:", {k: round(float(v), 2) for k, v in params.items()})
         show("video, new limits (tuned on this video)", best)
+    save(args, result, *inputs)
 
 
 if __name__ == "__main__":

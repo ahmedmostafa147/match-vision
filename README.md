@@ -90,6 +90,10 @@ Get the data first: [docs/data.md](docs/data.md).
 ```
 The first run on the video took 18 minutes on a GTX 1650 that was also busy with other programs; the detections are then kept in `runs/`.
 
+Every `evaluate_` tool takes `--json FILE`, which saves the numbers with what they were made with: the
+command, all settings, the commit, the versions of the packages, the GPU, and a fingerprint of each input
+file. `count_vehicles.py` always writes the same into its `summary.json`.
+
 ## How the clips are found
 1. **Detect.** YOLO11n on 5 images per second, 4096 pixels wide: far players are small.
 2. **Place.** The pixels of the feet become metres. A panorama bends straight lines, so the bend is

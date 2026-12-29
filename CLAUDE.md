@@ -22,6 +22,8 @@ Never write a number that was not measured. State its conditions, and the comman
   `offside.py` (geometry of marks by hand), `paint.py` (moves a line onto the paint), `referee.py`
   (checks and answer), `people.py` (YOLO without its library), `offside_api.py`, `offside.html`
 - Counting: `counter.py`, `reader.py`, `pipeline.py`, `evaluate.py`, `dashboard.html`
+- Measuring: `tools/evaluate_*.py` and `benchmark.py`; `tools/record.py` is their `--json`: the result with
+  its settings, commit, versions and input files
 - Server: `api.py` starts everything; `guard.py` refuses other web sites
 - `web/` and `tools/build_site.py`: the offside page as static files, with Python in the browser.
   These modules also run there, with OpenCV 4.11: offside, paint, referee, people, camera, scene

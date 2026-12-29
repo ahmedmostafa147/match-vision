@@ -9,7 +9,7 @@ The tests need no model, data or GPU, and take a few minutes.
 
 - **A bug fix** comes with a test that fails without it.
 - **A number** in the documentation comes with its conditions and the command that gives it. If a change
-  moves a result, run the measurement again and change the number in the same commit.
+  moves a result, run the measurement again (`--json` keeps its settings) and change the number in the same commit.
 - **A setting** is never chosen on a match that is used for measuring ([docs/data.md](docs/data.md)).
 - **A new package** goes into `pyproject.toml`, then `uv lock`.
 - Do not commit videos, data, weights, or pictures whose licence is not known.

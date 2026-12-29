@@ -6,7 +6,7 @@ that exist: it is written after a clip is cut, never before.
 import json
 import os
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from functools import lru_cache
 from pathlib import Path
 from typing import NamedTuple
@@ -38,6 +38,7 @@ class Match:
     length: float  # seconds
     clips: list[Clip]
     title: str = ""
+    limits: dict[str, float] = field(default_factory=dict)  # what find_attacks() was given
 
     @classmethod
     def analyse(cls, folder: Path, video: Path, keypoints: Path, title: str = "",
@@ -45,20 +46,22 @@ class Match:
         """Find the attacks. The clip files do not exist yet: call cut_all()."""
         metres = find_players(video, keypoints, progress).metres
         x = average_x(metres)
-        attacks = find_attacks(x, HZ, **limits(x, HZ))
+        used = limits(x, HZ)
+        attacks = find_attacks(x, HZ, **used)
         clips = [Clip(n, round(a.start, 1), round(a.end, 1), a.side,
                       (round(a.start, 1), round(a.end, 1))) for n, a in enumerate(attacks, 1)]
-        return cls(folder, video, keypoints, len(metres) / HZ, clips, title)
+        return cls(folder, video, keypoints, len(metres) / HZ, clips, title, used)
 
     @classmethod
     def load(cls, folder: Path) -> "Match":
         d = json.loads((folder / "clips.json").read_text(encoding="utf8"))
         return cls(folder, Path(d["video"]), Path(d["keypoints"]), d["length"],
-                   [Clip(**c) for c in d["clips"]], d.get("title", ""))
+                   [Clip(**c) for c in d["clips"]], d.get("title", ""), d.get("limits", {}))
 
     def save(self) -> None:
         d = {"video": str(self.video.resolve()), "keypoints": str(self.keypoints.resolve()),
-             "title": self.title, "length": self.length, "clips": [asdict(c) for c in self.clips]}
+             "title": self.title, "length": self.length, "limits": self.limits,
+             "clips": [asdict(c) for c in self.clips]}
         part = self.folder / "clips.json.part"
         part.write_text(json.dumps(d, indent=1), encoding="utf8")
         os.replace(part, self.folder / "clips.json")  # all or nothing, even if we crash

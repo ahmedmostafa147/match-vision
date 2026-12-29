@@ -1,6 +1,6 @@
 """How well does camera.py find the pitch by itself? Pictures where the right answer is known.
 
-    .venv\\Scripts\\python tools\\evaluate_camera.py [here | tv] [how many] [seed]
+    .venv\\Scripts\\python tools\\evaluate_camera.py [here | tv] [how many] [seed] [--json FILE]
 
 The pictures are cut from the panorama of match 118575 (SoccerTrack v2, CC BY 4.0). `here`: a camera
 that turns and zooms at the place of the panorama. `tv`: the grass as seen from the usual places of
@@ -14,8 +14,8 @@ Close calls: pairs less than CLOSE apart. A side is named for all of them, with 
 on that side; the table tells how often such a side is right. The place of a foot is known here, so
 the mistake of finding the nearest part of a body is not in it.
 """
+import argparse
 import os
-import sys
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
@@ -26,24 +26,33 @@ import numpy as np  # noqa: E402
 
 from etv import camera, scene  # noqa: E402
 from etv.players import read_pitch  # noqa: E402
+from record import add_json, save  # noqa: E402
 
 ROOT = Path("data/raw/soccertrack_v2")
 VIDEO = ROOT / "videos/118575/118575_panorama_1st_half.mp4"
+KEYPOINTS = ROOT / "raw/118575/118575_keypoints.json"
 W, H = 1280, 720
 OUT = Path("runs/camera_views")
 CLOSE = 1.  # metres
 
 
+def same_fit(saved: Path, fit: np.ndarray) -> bool:
+    """A picture made with another calibration has another right answer, so it is made again."""
+    z = np.load(saved)
+    return "fit" in z and np.allclose(z["fit"], fit, atol=.5)  # pixels of the panorama
+
+
 def views(kind: str, n: int, seed: int):
     """n pictures and, for each, the place on the grass of a grid of its pixels."""
     saved = [OUT / f"{kind}{seed}_{i:03d}.npz" for i in range(n)]
-    if all(f.exists() for f in saved):  # delete runs/camera_views to make them again
+    pano = read_pitch(KEYPOINTS)
+    fit = pano.pixels(np.array([[10., 10], [95, 10], [52.5, 34], [10, 58], [95, 58]]))
+    if all(f.exists() and same_fit(f, fit) for f in saved):
         for f in saved:
             z = np.load(f)
             yield cv2.imread(str(f.with_suffix(".png"))), z["h"], z["people"]
         return
     from etv.offside_api import find_people
-    pano = read_pitch(ROOT / "raw/118575/118575_keypoints.json")
     video, rng = cv2.VideoCapture(str(VIDEO)), np.random.default_rng(seed)
     x, y = np.meshgrid(np.arange(W, dtype=float), np.arange(H, dtype=float))
     pixels, made = np.stack([x, y], -1).reshape(-1, 2), 0
@@ -67,7 +76,7 @@ def views(kind: str, n: int, seed: int):
         image = cv2.remap(video.read()[1], maps[..., 0], maps[..., 1], cv2.INTER_CUBIC)
         people = find_people(image)
         cv2.imwrite(str(saved[made].with_suffix(".png")), image)
-        np.savez(saved[made], h=h, people=people)
+        np.savez(saved[made], h=h, people=people, fit=fit)
         made += 1
         yield image, h, people
 
@@ -99,8 +108,13 @@ def look(job: tuple) -> tuple:
 
 
 def main() -> None:
-    kind, n = sys.argv[1] if len(sys.argv) > 1 else "tv", int(sys.argv[2]) if len(sys.argv) > 2 else 40
-    seed = int(sys.argv[3]) if len(sys.argv) > 3 else 3
+    parser = argparse.ArgumentParser()
+    parser.add_argument("kind", nargs="?", choices=("here", "tv"), default="tv")
+    parser.add_argument("n", nargs="?", type=int, default=40, help="how many pictures")
+    parser.add_argument("seed", nargs="?", type=int, default=3)
+    add_json(parser)
+    args = parser.parse_args()
+    kind, n, seed = args.kind, args.n, args.seed
     OUT.mkdir(parents=True, exist_ok=True)
     jobs = list(views(kind, n, seed))
     print(" #   miss   lead   place   gap: median   95%   margin given, and how often it holds; pitch line in view")
@@ -117,12 +131,16 @@ def main() -> None:
     good = ((r[:, 0] < scene.MISS) & (r[:, 1] > scene.LEAD) & (r[:, 10] < np.hypot(scene.PLAY, 2 * scene.GRASS))
             & (r[:, 11] > scene.SHOWN))
     s = r[good]
-    print(f"accepted {len(s)} of {n}, in a wrong place (over 5 m) {(s[:, 2] > 5).sum()}, gap median {np.median(s[:, 3]):.2f} m; "
-          f"margin given {np.median(s[:, 10]):.2f} m, holds for {s[:, 7].mean():.0%} of pairs, worst picture {s[:, 7].min():.0%}")
+    result = {"accepted": len(s), "pictures": n, "wrong_place": (s[:, 2] > 5).sum(), "gap_error_m": np.median(s[:, 3]),
+              "margin_m": np.median(s[:, 10]), "margin_holds": s[:, 7].mean(), "margin_holds_worst": s[:, 7].min()}
+    print(f"accepted {len(s)} of {n}, in a wrong place (over 5 m) {result['wrong_place']}, "
+          f"gap median {result['gap_error_m']:.2f} m; margin given {result['margin_m']:.2f} m, "
+          f"holds for {result['margin_holds']:.0%} of pairs, worst picture {result['margin_holds_worst']:.0%}")
     print("the margin times .5 .7 1 1.4 2 holds for", s[:, 5:10].mean(0).round(3))
     c = np.concatenate([x for x, ok in zip(calls, good) if ok])
     np.save(OUT / f"calls_{kind}{seed}.npy", c)
     print(f"close calls, under {CLOSE:.0f} m, in the accepted pictures: {len(c)}, right {c[:, 1].mean():.0%}")
+    save(args, result | {"close_calls": len(c), "close_calls_right": c[:, 1].mean()}, VIDEO, KEYPOINTS)
     for column, name, steps in ((0, "share of the tries", (.5, .6, .7, .8, .9, .99, 1.01)), (2, "metres apart", (0, .1, .25, .5, 1))):
         for low, high in zip(steps, steps[1:]):
             these = c[(c[:, column] >= low) & (c[:, column] < high)]

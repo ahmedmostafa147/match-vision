@@ -12,6 +12,7 @@ from collections import Counter
 import cv2
 
 from etv.pipeline import process
+from record import add_json, save
 
 
 def main() -> None:
@@ -21,6 +22,7 @@ def main() -> None:
     p.add_argument("--imgsz", type=int, default=640)
     p.add_argument("--no-thread", action="store_true")
     p.add_argument("--warmup", type=int, default=30)
+    add_json(p)
     args = p.parse_args()
 
     total, counts, n, writer, start = Counter(), Counter(), 0, None, 0.0
@@ -45,8 +47,10 @@ def main() -> None:
             writer.release()
     if not n:
         sys.exit("Video is shorter than the warmup")
-    stages = "  ".join(f"{k} {v / n:.1f}" for k, v in total.items())
-    print(f"{n / (end - start):.1f} FPS over {n} frames | ms: {stages} | {dict(counts)}")
+    fps, ms = n / (end - start), {k: v / n for k, v in total.items()}
+    stages = "  ".join(f"{k} {v:.1f}" for k, v in ms.items())
+    print(f"{fps:.1f} FPS over {n} frames | ms: {stages} | {dict(counts)}")
+    save(args, {"fps": fps, "frames": n, "ms": ms, "counts": counts}, args.source, args.model)
 
 
 if __name__ == "__main__":

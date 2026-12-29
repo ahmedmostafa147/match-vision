@@ -13,6 +13,7 @@ from pathlib import Path
 import cv2
 
 from etv.pipeline import process
+from record import made_with, write
 
 
 def main() -> None:
@@ -62,7 +63,7 @@ def main() -> None:
         csv.writer(f).writerows([["time_s", "track_id", "class", "direction"], *events])
     summary = {"frames": frames, "pipeline_fps": round(frames / elapsed, 1),
                **{d: dict(c) for d, c in counts.items()}}
-    (out / "summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
+    write(out / "summary.json", summary | {"made_with": made_with(args, args.source, args.model)})
     print(json.dumps(summary, indent=2))
 
 

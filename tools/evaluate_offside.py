@@ -1,15 +1,16 @@
 """How often is the offside page wrong, on real pictures where the right answer is known?
 
     .venv\\Scripts\\python tools\\evaluate_offside.py gaps [straight | bent] | marks | tap | people | moment
+    ... --json FILE    # also save the result (not for people, which only makes pictures)
 
 The pictures are both penalty areas of match 118575 (SoccerTrack v2, CC BY 4.0), cut from the
 panorama with the camera calibration of the data set. The painted lines have the sizes of the
 laws of the game, so they tell where every blade of grass is: a small correction for the lens
 is fitted on seven lines; the penalty spot and the arc are not used, and check the result.
 """
+import argparse
 import json
 import re
-import sys
 from pathlib import Path
 
 import cv2
@@ -20,6 +21,7 @@ from etv import referee
 from etv.offside import Line, Marks, Player, judge
 from etv.offside_api import find_people
 from etv.paint import find_line
+from record import add_json, save
 
 ROOT = Path("data/raw/soccertrack_v2")
 VIDEO = ROOT / "videos/118575/118575_panorama_1st_half.mp4"
@@ -193,10 +195,11 @@ def check_reference(both) -> None:
               f" arc (not used) radius {arc:.2f} m, by the laws 9.09")
 
 
-def gaps(bends=(False, True), tries=60, click=2.0) -> None:
+def gaps(bends=(False, True), tries=60, click=2.0) -> list[dict]:
     """Two spots of grass a known distance apart: is the right one called nearer to the goal?"""
     both = boxes()
     check_reference(both)
+    result = []
     for bent in bends:
         pictures = [box.image(box.frame(1000), bent) for box in both]
         for lines, paint in (((16.5, 5.5), True), ((16.5, 5.5, 0), True), ((16.5, 5.5, 0), False)):
@@ -228,15 +231,20 @@ def gaps(bends=(False, True), tries=60, click=2.0) -> None:
             for gap, (right, wrong, close, inside, margins) in table.items():
                 print(f"  {100 * gap:3.0f} cm  {right:5d} {wrong:5d} {close:5d} | "
                       + (f"{np.median(margins):.2f}, {inside} of {len(margins)}" if margins else "-"))
+                result.append({"bent": bent, "lines": len(lines), "on_paint": paint, "gap_m": gap, "tries": tries,
+                               "right": right, "wrong": wrong, "close": close, "stopped": stopped,
+                               "margin_m": np.median(margins) if margins else None, "margin_held": inside})
             print(f"  stopped as wrong marks: {stopped} of {tries}")
+    return result
 
 
-def marks(tries=60) -> None:
+def marks(tries=60) -> list[dict]:
     """Lines marked in the wrong place: is it noticed?"""
     both = boxes()
     pictures = [box.image(box.frame(1000)) for box in both]
     cases = {"all right": None, "on bare grass": "grass", "two kinds swapped": "swap", "wrong side for the goal": "goal",
              "a side line of the box": "side", "one end 1 m off": 1.0, "one end 3 m off": 3.0}
+    result = []
     for name, how in cases.items():
         rng, noticed, back, worst = np.random.default_rng(3), 0, 0, 0.
         for n in range(tries):
@@ -269,12 +277,15 @@ def marks(tries=60) -> None:
             except ValueError:
                 noticed += 1
         print(f"{name:25s} stopped {noticed}, put back on the right paint {back}, more than 15 cm off {tries - noticed - back} (most {worst:.2f} m), of {tries}")
+        result.append({"case": name, "tries": tries, "stopped": noticed, "put_back": back, "worst_m": worst})
+    return result
 
 
-def tap(lines=(16.5, 5.5, 0, None), tries=60, near=10) -> None:
+def tap(lines=(16.5, 5.5, 0, None), tries=60, near=10) -> list[dict]:
     """One tap near a painted line instead of two: is the right line found, and all of it?"""
     both, rng = boxes(), np.random.default_rng(5)
     pictures = [[box.image(box.frame(s)) for s in (1000, 1856, 324)] for box in both]
+    result = []
     for metres in lines:
         right, none, worst, length, bad = 0, 0, 0., [], []
         for n in range(tries):
@@ -297,6 +308,8 @@ def tap(lines=(16.5, 5.5, 0, None), tries=60, near=10) -> None:
         name = "bare grass" if metres is None else f"{metres} m line"
         print(f"{name:12s} right {right}, nothing found {none}, wrong {len(bad)}, of {tries}"
               + (f"; worst end {worst:.2f} m, median length {np.median(length):.0f} m" if right else ""), bad[:6])
+        result.append({"line": name, "tries": tries, "right": right, "nothing": none, "wrong": len(bad)})
+    return result
 
 
 def teams(frames: set[int]) -> dict[int, np.ndarray]:
@@ -341,7 +354,7 @@ def people(pictures=10) -> None:
             print(name)
 
 
-def moment(tries=40) -> None:
+def moment(tries=40) -> dict:
     """A turning and zooming camera is made from real frames. Does the following of marks hold?"""
     both, rng = boxes(), np.random.default_rng(11)
     lines, still, lost, same = [], [], 0, []
@@ -374,13 +387,31 @@ def moment(tries=40) -> None:
     print(f"{len(lines)} pairs, lost {lost}. Lines carried to the next picture: worst end {np.median(lines):.2f} px median, {np.max(lines):.2f} most")
     print(f"players: moved {100 * np.median(still):.0f} cm median, {100 * np.quantile(still, .95):.0f} cm 95%, in one picture (0.04 s);"
           f" with and without a turning camera differ by {100 * np.median(same):.0f} cm median, {100 * np.quantile(same, .95):.0f} cm 95%")
+    return {"pairs": len(lines), "lost": lost, "line_px": np.median(lines), "line_px_worst": np.max(lines),
+            "player_m": np.median(still), "player_m_95": np.quantile(still, .95),
+            "camera_m": np.median(same), "camera_m_95": np.quantile(same, .95)}
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("what", choices=("gaps", "marks", "tap", "people", "moment"))
+    parser.add_argument("only", nargs="?", choices=("straight", "bent", "16.5", "5.5", "0", "grass"),
+                        help="gaps: straight or bent. tap: one line")
+    add_json(parser)
+    args = parser.parse_args()
+    if args.only and (args.what not in ("gaps", "tap") or (args.what == "gaps") != (args.only in ("straight", "bent"))):
+        parser.error(f"{args.only} does not go with {args.what}")
+    if args.json and args.what == "people":
+        parser.error("people only makes pictures, there is nothing to save")
+    if args.what == "gaps" and args.only:
+        result = gaps([args.only == "bent"])
+    elif args.what == "tap" and args.only:
+        result = tap([None if args.only == "grass" else float(args.only)])
+    else:
+        result = {"gaps": gaps, "marks": marks, "tap": tap, "people": people, "moment": moment}[args.what]()
+    raw = ROOT / "raw/118575"
+    save(args, result, VIDEO, raw / "118575_keypoints.json", raw / "118575_mapx.npy", raw / "118575_mapy.npy")
 
 
 if __name__ == "__main__":
-    if sys.argv[1] == "gaps" and len(sys.argv) > 2:
-        gaps([sys.argv[2] == "bent"])
-        sys.exit()
-    if sys.argv[1] == "tap" and len(sys.argv) > 2:  # one line only: 16.5, 5.5, 0 or grass
-        tap([None if sys.argv[2] == "grass" else float(sys.argv[2])])
-        sys.exit()
-    {"gaps": gaps, "marks": marks, "tap": tap, "people": people, "moment": moment}[sys.argv[1]]()
+    main()

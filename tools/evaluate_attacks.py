@@ -14,6 +14,7 @@ import numpy as np
 
 from etv.attacks import Attack, find_attacks, score
 from etv.soccertrack import Half, load_match
+from record import add_json, save
 
 MAX_SHARE = 1 / 3  # clips may not fill more than a third of the match
 BUILD_UP = 5  # seconds an analyst needs to see before a shot, goal or cross
@@ -95,14 +96,20 @@ def main() -> None:
     parser.add_argument("--root", type=Path, default=Path("data/raw/soccertrack_v2"))
     parser.add_argument("--tune", default="118575")
     parser.add_argument("--test", default="117093")
+    add_json(parser)
     args = parser.parse_args()
 
     best, params = tune(load_match(args.root, args.tune))
     print("chosen:", {k: round(float(v), 2) for k, v in params.items()})
     show(f"{args.tune} (tuned on this match)", best)
     test = load_match(args.root, args.test)
-    show(f"{args.test} (never used for tuning)", measure(test, **params))
-    show(f"{args.test} with the first guess", measure(test))
+    tested, guess = measure(test, **params), measure(test)
+    show(f"{args.test} (never used for tuning)", tested)
+    show(f"{args.test} with the first guess", guess)
+    save(args, {"chosen": params, "tuned": best, "tested": tested, "first_guess": guess}, *(
+        args.root / name for m in (args.tune, args.test) for name in (
+            f"raw/{m}/{m}_tracker_box_data.xml", f"bas/{m}/{m}_12_class_events.json",
+            f"ball/{m}_1st_ball.npz", f"ball/{m}_2nd_ball.npz")))
 
 
 if __name__ == "__main__":

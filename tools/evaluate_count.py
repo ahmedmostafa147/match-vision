@@ -5,9 +5,12 @@
 Both files need the columns time_s, class, direction.
 """
 import argparse
+import json
 import sys
+from pathlib import Path
 
 from etv.evaluate import load, match
+from record import add_json, save
 
 
 def row(name: str, truth: int, pred: int) -> str:
@@ -22,6 +25,7 @@ def main() -> None:
     p.add_argument("--tolerance", type=float, default=1.0, help="seconds between a pair")
     p.add_argument("--until", type=float, default=float("inf"),
                    help="ignore everything after this second (if only part was labelled)")
+    add_json(p)
     args = p.parse_args()
 
     truth, pred = ([c for c in load(f) if c.time_s <= args.until]
@@ -55,6 +59,11 @@ def main() -> None:
               + ("  <- maybe counted twice" if near else ""))
     for t, c in wrong:
         print(f"  {t.time_s:7.2f}s  class   {t.direction} {t.cls} -> {c.cls}")
+    summary = Path(args.pred).with_name("summary.json")  # how count_vehicles.py made the count
+    save(args, {"manual": len(truth), "model": len(pred), "matched": len(pairs), "missed": len(missed),
+                "extra": len(extra), "wrong_class": len(wrong),
+                "count_made_with": json.loads(summary.read_text(encoding="utf8")).get("made_with")
+                if summary.exists() else None}, args.truth, args.pred)
 
 
 if __name__ == "__main__":
