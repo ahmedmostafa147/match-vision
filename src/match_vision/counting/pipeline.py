@@ -1,7 +1,10 @@
-"""Video in, counted and annotated frames out. Shared by the CLI and the API."""
+"""Video in, counted and annotated frames out. Shared by the commands and the server."""
+import csv
 import time
-from collections.abc import Iterator
+from collections import Counter
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
+from pathlib import Path
 
 import cv2
 import numpy as np
@@ -76,3 +79,34 @@ def process(source: str, settings: Counting = USUAL.counting, threaded: bool = T
         if frames is not None:
             frames.close()  # stop the reader before releasing the video it reads
         cap.release()
+
+
+def save(frames: Iterator[FrameResult], out: Path, show: Callable[[np.ndarray], bool] = lambda _: True) -> dict:
+    """Write annotated.mp4 and events.csv, and return the counts. `show` sees each picture; False stops."""
+    counts, events, n, writer = {"in": Counter(), "out": Counter()}, [], 0, None
+    began = time.perf_counter()
+    try:
+        for frame in frames:
+            n += 1
+            for e in frame.events:
+                counts[e.direction][e.cls] += 1
+                events.append([e.time_s, e.track_id, e.cls, e.direction])
+            for i, way in enumerate(counts):
+                cv2.putText(frame.image, f"{way.upper()}: {counts[way].total()}", (20, 45 + 40 * i),
+                            cv2.FONT_HERSHEY_SIMPLEX, 1.2, (0, 255, 255), 3)
+            if writer is None:
+                h, w = frame.image.shape[:2]
+                writer = cv2.VideoWriter(str(out / "annotated.mp4"), cv2.VideoWriter_fourcc(*"mp4v"),
+                                         frame.video_fps, (w, h))
+            writer.write(frame.image)
+            if not show(frame.image):
+                break
+    finally:
+        if writer is not None:
+            writer.release()
+    if not n:
+        raise ValueError("Video has no readable frames")
+    fps = round(n / (time.perf_counter() - began), 1)
+    with open(out / "events.csv", "w", newline="", encoding="utf-8") as f:
+        csv.writer(f).writerows([["time_s", "track_id", "class", "direction"], *events])
+    return {"task": "count", "frames": n, "pipeline_fps": fps, **{way: dict(c) for way, c in counts.items()}}

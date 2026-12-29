@@ -71,12 +71,25 @@ replaces PyTorch.
 
 The server has no login. It answers only to this computer; do not put it on the internet.
 
-Without the server:
+### Without the server
+One command, `predict`; what it does follows from the file:
 ```bash
-.venv/Scripts/python tools/make_clips.py --video match.mp4 --keypoints keypoints.json
-.venv/Scripts/python tools/count_vehicles.py --source traffic.mp4 --show
+.venv/Scripts/python -m match_vision predict web/example/now.jpg                      # a picture: numbers everybody
+.venv/Scripts/python -m match_vision predict web/example/now.jpg --attacker 3         # offside or not
+.venv/Scripts/python -m match_vision predict traffic.mp4                              # a video: counts vehicles
+.venv/Scripts/python -m match_vision predict match.mp4 --keypoints keypoints.json     # a match: cuts the attacks out
 ```
-The first writes to `runs/clips/`, the second `annotated.mp4`, `events.csv` and `summary.json` to `runs/count/`.
+The second one prints, for the picture that is in this repository:
+```
+offside: the attacker is 2.9 m nearer to the goal than the last defender, give or take 0.99 m
+  attacker 3, defender 12
+  runs/predict/now/offside.jpg; look whether the drawn pitch lies on the real lines
+```
+Results go to `runs/predict/NAME`: `result.json`, and a drawn picture, or a drawn video with `events.csv`. The clips
+of a match go to `runs/clips/NAME`, where the review page finds them.
+
+`keypoints.json` holds marked points of the pitch, `{"(x metres, y metres)": [x pixel, y pixel], ...}`, with y from the
+far touchline; the page `/new` makes the same file by clicking. `tools/count_vehicles.py` counts with every setting as an option, and from a webcam.
 
 ### Settings
 [configs/default.yaml](configs/default.yaml) lists every setting with its usual value. Put the ones you want

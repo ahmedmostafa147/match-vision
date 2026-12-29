@@ -29,6 +29,9 @@ cu128 = ["torch", "torchvision"]
 # makes models/yolo11n.onnx for tools/build_site.py
 export = ["onnx==1.24.0"]
 
+[project.scripts]
+match-vision = "match_vision.__main__:main"
+
 [dependency-groups]
 dev = ["httpx>=0.29,<1", "pytest>=9.2,<10", "ruff==0.17.8"]
 

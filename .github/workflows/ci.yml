@@ -20,4 +20,5 @@ jobs:
           enable-cache: true
       - run: uv sync --locked --extra cpu  # fails when pyproject.toml and uv.lock do not match
       - run: uv run --no-sync ruff check
+      - run: uv run --no-sync python tools/download.py  # for tests/test_smoke.py; its hash is checked
       - run: uv run --no-sync pytest -q

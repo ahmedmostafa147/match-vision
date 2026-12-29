@@ -10,6 +10,7 @@ Never write a number that was not measured. State its conditions, and the comman
 .venv\Scripts\python -m pytest -q
 .venv\Scripts\ruff check                                          # both also run in CI
 .venv\Scripts\python -m uvicorn match_vision.api:app              # http://127.0.0.1:8000/review /new /offside
+.venv\Scripts\python -m match_vision predict web\example\now.jpg --attacker 3
 .venv\Scripts\python tools\count_vehicles.py --source data\raw\vehicles.mp4 --show
 .venv\Scripts\python tools\benchmark.py                          # add --no-thread to compare
 ```
@@ -29,6 +30,8 @@ Never write a number that was not measured. State its conditions, and the comman
   `configs/default.yaml` (a test checks). Numbers fitted by measuring stay in the code
 - Measuring: `tools/evaluate_*.py` and `benchmark.py`; `tools/record.py` is their `--json`: the result with
   its settings, commit, versions and input files
+- Commands: `__main__.py` and `predict.py` (one file in, the answer out). `tests/test_smoke.py` runs all three
+  programs with the real detector; it is skipped without `models/yolo11n.pt`, but not in CI
 - Server: `api.py` starts everything; `guard.py` refuses other web sites
 - `web/` and `tools/build_site.py`: the offside page as static files, with Python in the browser.
   These modules also run there, with OpenCV 4.11: `pitch.py`, `detection/onnx.py`, all of `offside/` but `page.py`
