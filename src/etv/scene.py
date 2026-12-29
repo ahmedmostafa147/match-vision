@@ -13,6 +13,7 @@ import numpy as np
 from pydantic import BaseModel
 
 from etv.camera import LENGTH, WIDTH, Camera, locate, pitch
+from etv.offside import leaning
 from etv.referee import Picture
 
 # When a found pitch is believed, set with tools/evaluate_camera.py. SHOWN: metres of pitch line in
@@ -197,6 +198,7 @@ def answer(scene: Scene, attacker: int, defender: int | None = None) -> dict:
     lines = {who: place.pixels([[to_x(m[0]), y] for y in (0, WIDTH)]).round(1).tolist()
              for who, m in (("defender", d), ("attacker", a))}
     return {"verdict": "offside" if share >= SURE else "onside" if share <= 1 - SURE else "close",
+            **leaning(share),
             "goal": goal, "keeper": keeper, "defender": int(defender), "attacker": int(attacker),
             "gap": round(float(np.median(gap)), 2), "margin": round(float(high - low) / 2, 2),
             "lines": lines}

@@ -9,6 +9,10 @@ The calibration that gives the right answer is itself about 0.4 m off at the mar
 
 A gap is how much nearer to the goal one place is than another; offside is a gap. For each picture:
 the mistake in the gap of pairs of places up to 5 m apart along the pitch and 30 m across it.
+
+Close calls: pairs less than CLOSE apart. A side is named for all of them, with the share of the tries
+on that side; the table tells how often such a side is right. The place of a foot is known here, so
+the mistake of finding the nearest part of a body is not in it.
 """
 import os
 import sys
@@ -28,6 +32,7 @@ ROOT = Path("data/raw/soccertrack_v2")
 VIDEO = ROOT / "videos/118575/118575_panorama_1st_half.mp4"
 W, H = 1280, 720
 OUT = Path("runs/camera_views")
+CLOSE = 1.  # metres
 
 
 def views(kind: str, n: int, seed: int):
@@ -73,7 +78,7 @@ def look(job: tuple) -> tuple:
     image, h, people = job
     found = camera.locate(image, people)
     if found is None:
-        return None, None, None, None, None
+        return None, None, None, None, None, None
     p = np.stack(np.meshgrid(np.linspace(60, W - 60, 14), np.linspace(130, H - 20, 12)), -1).reshape(-1, 2)
     truth = cv2.perspectiveTransform(p[None], np.linalg.inv(h))[0]
     on = (truth > 0).all(1) & (truth < [camera.LENGTH, camera.WIDTH]).all(1)
@@ -84,8 +89,14 @@ def look(job: tuple) -> tuple:
     gap = abs((mine[a] - mine[b])[:, 0] - (truth[a] - truth[b])[:, 0])
     x = np.stack([cv2.perspectiveTransform(p[on][None], np.linalg.inv(o))[0, :, 0] for o in found.others])
     sure = np.quantile(abs((x[:, a] - x[:, b]) - (x[0, a] - x[0, b])), .95, axis=0)  # the margin given to the user
+    real = (truth[a] - truth[b])[:, 0]
+    some = np.flatnonzero((abs(real) < CLOSE) & (abs(real) > .001))[:150]
+    rng = np.random.default_rng(2)
+    ways = np.arange(scene.TRIES) % len(x)
+    share = np.array([((x[ways, a[i]] - x[ways, b[i]] + scene.GRASS * rng.normal(0, 1, scene.TRIES)) > 0).mean() for i in some])
+    calls = np.c_[np.maximum(share, 1 - share), (share > .5) == (real[some] > 0), abs(real[some])]
     return found.miss, found.lead, np.median(np.hypot(*(mine - truth).T)), np.quantile(gap, [.5, .95]), (
-        [(gap < np.hypot(sure, 2 * scene.GRASS) * k).mean() for k in (.5, .7, 1, 1.4, 2)] + [np.median(np.hypot(sure, 2 * scene.GRASS)), found.shown])
+        [(gap < np.hypot(sure, 2 * scene.GRASS) * k).mean() for k in (.5, .7, 1, 1.4, 2)] + [np.median(np.hypot(sure, 2 * scene.GRASS)), found.shown]), calls
 
 
 def main() -> None:
@@ -94,19 +105,30 @@ def main() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
     jobs = list(views(kind, n, seed))
     print(" #   miss   lead   place   gap: median   95%   margin given, and how often it holds; pitch line in view")
-    rows = []
+    rows, calls = [], []
     with ProcessPoolExecutor(4) as pool:
-        for i, (miss, lead, place, gap, held) in enumerate(pool.map(look, jobs)):
+        for i, (miss, lead, place, gap, held, called) in enumerate(pool.map(look, jobs)):
             if miss is None:
                 print(f"{i:2d}   not enough paint")
                 continue
             rows.append((miss, lead, place, *gap, *held))
+            calls.append(called)
             print(f"{i:2d}  {miss:5.2f}  {lead:5.2f}  {place:5.1f} m      {gap[0]:5.2f} m {gap[1]:5.2f} m   {held[-2]:5.2f} m  {held[2]:4.0%}   {held[-1]:4.0f} m")
     r = np.array(rows)
-    s = r[(r[:, 0] < scene.MISS) & (r[:, 1] > scene.LEAD) & (r[:, 10] < np.hypot(scene.PLAY, 2 * scene.GRASS)) & (r[:, 11] > scene.SHOWN)]
+    good = ((r[:, 0] < scene.MISS) & (r[:, 1] > scene.LEAD) & (r[:, 10] < np.hypot(scene.PLAY, 2 * scene.GRASS))
+            & (r[:, 11] > scene.SHOWN))
+    s = r[good]
     print(f"accepted {len(s)} of {n}, in a wrong place (over 5 m) {(s[:, 2] > 5).sum()}, gap median {np.median(s[:, 3]):.2f} m; "
           f"margin given {np.median(s[:, 10]):.2f} m, holds for {s[:, 7].mean():.0%} of pairs, worst picture {s[:, 7].min():.0%}")
     print("the margin times .5 .7 1 1.4 2 holds for", s[:, 5:10].mean(0).round(3))
+    c = np.concatenate([x for x, ok in zip(calls, good) if ok])
+    np.save(OUT / f"calls_{kind}{seed}.npy", c)
+    print(f"close calls, under {CLOSE:.0f} m, in the accepted pictures: {len(c)}, right {c[:, 1].mean():.0%}")
+    for column, name, steps in ((0, "share of the tries", (.5, .6, .7, .8, .9, .99, 1.01)), (2, "metres apart", (0, .1, .25, .5, 1))):
+        for low, high in zip(steps, steps[1:]):
+            these = c[(c[:, column] >= low) & (c[:, column] < high)]
+            if len(these):
+                print(f"  {name} {low:.2f}-{min(high, 1):.2f}: {len(these):4d}, right {these[:, 1].mean():.0%}")
     for low, high in ((0, .5), (.5, .65), (.65, .8), (.8, .95), (.95, 9)):
         s = r[(r[:, 0] >= low) & (r[:, 0] < high)]
         if len(s):

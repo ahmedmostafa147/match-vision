@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from etv.offside import Marks, judge
+from etv.offside import Marks, judge, leaning
 
 
 def camera(x, y, z=0.0):
@@ -53,6 +53,13 @@ def test_two_lines_of_unknown_place_are_enough_for_a_side():
 def test_does_not_decide_what_the_marks_cannot_tell():
     r = ask(attacker=8.95)
     assert r["verdict"] == "close" and r["margin"] > 0.05
+
+
+def test_a_close_call_still_names_the_likelier_side():
+    near, past = ask(attacker=8.95), ask(attacker=9.05)
+    assert (near["verdict"], near["side"], past["verdict"], past["side"]) == ("close", "offside", "close", "onside")
+    assert .5 < near["agree"] < .99 and ask(attacker=8.9)["agree"] > near["agree"]
+    assert leaning(.5)["side"] == "onside"  # level is not offside
 
 
 def test_the_line_is_parallel_to_the_goal_line_on_the_pitch():

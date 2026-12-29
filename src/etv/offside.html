@@ -137,7 +137,7 @@ const ASK = {  // the question of each step, and a line of help
   defender: ["دوس على رجل آخر مدافع", "أقرب مدافع للمرمى، من غير الحارس. رجله الأقرب للمرمى."],
   ball: ["دوس على الكورة", "الحافة الأقرب للمرمى."] };
 const BLUE = "#4db5ff", RED = "#ff5b4d", YELLOW = "#ffd60a";
-const WORDS = { offside: ["تسلل", RED], onside: ["مفيش تسلل", "#35c98a"], close: ["قريبة أوي، الصورة دي ما تكفيش", YELLOW],
+const WORDS = { offside: ["تسلل", RED], onside: ["مفيش تسلل", "#35c98a"], close: ["", YELLOW],
   wrong: ["راجع التعليم الأول", RED], ask: ["ناقص إجابة منك", YELLOW] };
 const engine = globalThis.engine ?? {  // the local server; the public page brings its own, inside the browser
   async picture(canvas, people) {
@@ -167,6 +167,7 @@ engine.onstate = text => { $("busy").textContent = text; $("busy").hidden = !tex
 const picture = document.createElement("canvas");
 let auto;  // what the program finds by itself; null when the user marks by hand
 let steps, on, goal, side, result, asked = 0, timer, held, sent = {}, theirs, answered, hidden, first, guide, waiting;
+const word = () => result.verdict === "close" ? "الأقرب: " + WORDS[result.side][0] : WORDS[result.verdict][0];  // a close call has a side too
 const final = () => result && ["offside", "onside", "close"].includes(result.verdict);
 
 const fail = text => { $("error").textContent = text || ""; $("error").hidden = !text; };
@@ -371,10 +372,10 @@ function redo(...who) { for (const s of steps) if (who.includes(s.who ?? "lines"
 const cm = m => m >= 1 ? `${m.toFixed(1)} متر` : `${Math.round(m * 100)} سم`;
 function reason() {
   if (!final()) return "";
-  const { gap, margin, verdict } = result;
+  const { gap, margin, verdict, agree } = result;
   const size = gap == null ? "" : `الفرق ${cm(Math.abs(gap))}، والغلط الممكن ${cm(margin)}. `;
   const loose = !auto && result.checks.find(c => c.name === "lines").state === "none" ? " ده لو الخطين اللي علّمتهم موازيين لخط المرمى فعلًا." : "";
-  return size + (verdict === "close" ? (result.checks.some(c => c.state === "bad") ? "فيه فحص ما نجحش." : "الفرق أصغر من دقة الصورة.") : verdict === "offside" ? "المهاجم أقرب للمرمى من المدافع." : "المهاجم مش سابق المدافع.") + loose;
+  return size + (verdict === "close" ? (result.checks.some(c => c.state === "bad") ? "فيه فحص ما نجحش، راجعه تحت." : `لقطة قريبة: الحساب مال للحكم ده في ${Math.round(agree * 100)}% من المحاولات.`) : verdict === "offside" ? "المهاجم أقرب للمرمى من المدافع." : "المهاجم مش سابق المدافع.") + loose;
 }
 
 const spots = who => auto ? [result.spots[who], result.spots[who]] : (first ? first.steps : steps).find(s => s.who === who).points;
@@ -463,7 +464,7 @@ function closing() {  // the answer, the same for both ways
   if (!final()) return;
   for (const e of document.querySelectorAll("[data-hand]")) e.hidden = !!auto;
   for (const e of [$("byhand"), ...document.querySelectorAll("[data-pick]")]) e.hidden = !auto;
-  $("verdict").textContent = WORDS[result.verdict][0]; $("why").textContent = reason();
+  $("verdict").textContent = word(); $("why").textContent = reason();
   $("checks").replaceChildren(...result.checks.map(c => el("li", c.state, c.text)));
   $("second").textContent = first ? "إلغاء التعليم التاني" : "خلّي حد تاني يعلّم";
 }
@@ -520,7 +521,7 @@ $("photo").onkeydown = e => {
 /* 4. The picture for a post: 1080 x 1350, the whole shot and a close-up of the two players */
 function post() {
   const c = document.createElement("canvas"), g = c.getContext("2d"), W = c.width = 1080, H = c.height = 1350, pad = 40;
-  const w = picture.width, h = picture.height, [word, colour] = WORDS[result.verdict], title = $("headline").value.trim();
+  const w = picture.width, h = picture.height, colour = WORDS[result.verdict][1], title = $("headline").value.trim();
   g.fillStyle = "#0d1110"; g.fillRect(0, 0, W, H); g.direction = "rtl"; g.textAlign = "right"; g.textBaseline = "alphabetic";
   const text = (t, x, y, size, fill, weight = 400) => {
     do { g.font = `${weight} ${size}px "Segoe UI", Tahoma, sans-serif`; } while (g.measureText(t).width > W - 2 * pad && --size > 16);
@@ -541,7 +542,7 @@ function post() {
   let zw = Math.max((Math.max(...xs) - Math.min(...xs)) * 1.6, (Math.max(...ys) - Math.min(...ys)) * 1.7 / ratio, w * .22); zw = Math.min(zw, w, h / ratio);
   shot(clamp(midX, zw, w), clamp(midY, zw * ratio, h), zw, zw * ratio, y, room);
   g.fillStyle = colour; g.fillRect(W - 12, foot + 28, 12, 116);
-  text(word, W - pad, foot + 78, 56, colour, 700); text(reason() + (result.checks.find(c => c.name === "moment").state === "none" ? " لحظة التمريرة مش متراجعة." : ""), W - pad, foot + 130, 32, "#fff");
+  text(word(), W - pad, foot + 78, 56, colour, 700); text(reason() + (result.checks.find(c => c.name === "moment").state === "none" ? " لحظة التمريرة مش متراجعة." : ""), W - pad, foot + 130, 32, "#fff");
   text("الأزرق: المدافع. الأحمر: المهاجم. حساب من كاميرا واحدة، مش قرار رسمي.", W - pad, H - 28, 25, "#a3aea8");
   return c;
 }

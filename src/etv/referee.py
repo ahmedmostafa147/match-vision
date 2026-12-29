@@ -244,11 +244,17 @@ def decide(case: Case, picture: Picture, before: np.ndarray | None = None,
     else:
         check("defender", "ok", "واحد بس من الدفاع أقرب منه للمرمى، فهو آخر تاني لاعب. اتأكد إن الحارس محسوب.")
 
-    answers = [result["verdict"]]
+    answers, side, agree_on = [result["verdict"]], result["side"], result["agree"]
 
     # ball
     if case.ball:
-        behind = judge(marks.model_copy(update={"defender": case.ball}), sigma)["verdict"]
+        ball = judge(marks.model_copy(update={"defender": case.ball}), sigma)
+        behind = ball["verdict"]
+        if "onside" in (side, ball["side"]):  # one of the two is enough for no offside
+            agree_on = max(r["agree"] for r in (result, ball) if r["side"] == "onside")
+            side = "onside"
+        else:
+            agree_on = min(agree_on, ball["agree"])  # both are needed for offside
         check("ball", "bad" if behind == "close" else "ok",
               {"offside": "الكورة ورا المهاجم.", "onside": "الكورة قدام المهاجم، فمفيش تسلل.",
                "close": "المهاجم والكورة قريبين أوي من نفس الخط."}[behind])
@@ -307,6 +313,6 @@ def decide(case: Case, picture: Picture, before: np.ndarray | None = None,
         verdict = "ask"
     else:
         verdict = combine(answers)
-    return result | {"verdict": verdict, "checks": checks,
+    return result | {"verdict": verdict, "side": side, "agree": agree_on, "checks": checks,
                      "marked": [l.points for l in marks.lines],
                      "people": [{"id": i, "box": picture.people[i].round(1).tolist()} for i in near]}

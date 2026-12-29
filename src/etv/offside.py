@@ -19,6 +19,14 @@ CLICK = 2.0  # pixels, usual size of the mistake of one mark
 LEAN = 0.03  # a vertical body is this much off vertical in the picture, per pixel of height
 SURE = 0.99  # a side is named when this share of the moved marks agree
 TRIES = 2000
+
+
+def leaning(share: float) -> dict:
+    """The likelier side, named in every call however close, and the share of the tries on it.
+
+    Exactly half is no offside: a player who is level is not offside.
+    """
+    return {"side": "offside" if share > .5 else "onside", "agree": round(max(share, 1 - share), 3)}
 MISFIT = 9.0  # three parallel lines miss one common point by more than 3 times the usual mistake
 
 XY = tuple[float, float]
@@ -141,7 +149,7 @@ def judge(marks: Marks, sigma: list[float] | None = None) -> dict:
                 for y in (top, bottom)]
 
     spread = np.quantile(feet[..., 0], [0.025, 0.975], axis=0) - part[:, 0]
-    return {"verdict": verdict, "agree": round(max(share, 1 - share), 3), "gap": gap, "margin": margin,
+    return {"verdict": verdict, **leaning(share), "gap": gap, "margin": margin,
             "misfit": len(marks.lines) > 2 and bool(miss[0] > MISFIT), "vanish": vanish[0].tolist(),
             "lines": {name: {"line": drawn(np.array([part[i, 0], ground[i]])),
                              "band": [drawn(np.array([part[i, 0] + s, ground[i]])) for s in spread[:, i]]}

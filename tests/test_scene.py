@@ -54,6 +54,7 @@ def test_one_tap(seen):
     assert abs(r["gap"] + 3) < .5
     r = scene.answer(seen, 1, defender=3)  # the user says it is another one
     assert r["verdict"] == "offside" and abs(r["gap"] - 7) < .5
+    assert r["side"] == "offside" and r["agree"] >= .99
 
 
 def test_keeper_outside_the_picture(seen):

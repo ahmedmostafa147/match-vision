@@ -119,7 +119,10 @@ def spot(x, y):
 def test_nobody_is_offside_behind_the_ball(grass):
     assert decide(grass, ball=spot(6, 35))[0]["verdict"] == "onside"
     assert decide(grass, ball=spot(14, 35))[0]["verdict"] == "offside"
-    assert decide(grass, ball=spot(8.02, 35))[0]["verdict"] == "close"
+    r = decide(grass, ball=spot(8.02, 35))[0]
+    assert (r["verdict"], r["side"]) == ("close", "offside") and r["agree"] < .99
+    r = decide(grass, ball=spot(7.98, 35))[0]
+    assert (r["verdict"], r["side"]) == ("close", "onside")
 
 
 def test_a_second_person_must_agree(grass):
