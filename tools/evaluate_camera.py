@@ -25,6 +25,7 @@ import cv2  # noqa: E402
 import numpy as np  # noqa: E402
 
 from etv import camera, scene  # noqa: E402
+from etv.pitch import turn_y  # noqa: E402
 from etv.players import read_pitch  # noqa: E402
 from record import add_json, save  # noqa: E402
 
@@ -70,7 +71,7 @@ def views(kind: str, n: int, seed: int):
         if on.mean() < .55:
             continue
         source = np.full((len(pixels), 2), -1, np.float32)
-        source[on] = pano.pixels(np.c_[metres[on, 0], camera.WIDTH - metres[on, 1]])
+        source[on] = pano.pixels(turn_y(metres[on]))
         video.set(cv2.CAP_PROP_POS_FRAMES, int(rng.uniform(200, 60000)))
         maps = source.reshape(H, W, 2)
         image = cv2.remap(video.read()[1], maps[..., 0], maps[..., 1], cv2.INTER_CUBIC)

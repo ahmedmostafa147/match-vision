@@ -136,7 +136,7 @@ const svg = (tag, at) => { const e = document.createElementNS("http://www.w3.org
 const minutes = s => s < 60 ? "أقل من دقيقة" : s < 90 ? "حوالي دقيقة" : s < 150 ? "حوالي دقيقتين" : `حوالي ${Math.round(s / 60)} ${Math.round(s / 60) <= 10 ? "دقايق" : "دقيقة"}`;
 const dots = n => n === 1 ? "نقطة واحدة" : n === 2 ? "نقطتين" : `${n} ${n <= 10 ? "نقط" : "نقطة"}`;
 const size = b => b > 1e9 ? `${(b / 1e9).toFixed(1)} جيجا` : `${Math.round(b / 1e6)} ميجا`;
-let marks, least, match, points = {}, fit = {}, on, skipped = new Set(), shot = 0, saving = 0, starting = false, timer;
+let marks, field, least, match, points = {}, fit = {}, on, skipped = new Set(), shot = 0, saving = 0, starting = false, timer;
 
 async function call(url, options) {
   let r;
@@ -305,8 +305,7 @@ $("del").onclick = guard(async () => {
   clearTimeout(timer); await call(`/api/uploads/${match.id}`, { method: "DELETE" }); await home();
 });
 function map() {
-  const line = (d, extra) => svg("path", { d, class: "l", ...extra });
-  $("map").replaceChildren(line("M0 0H105V68H0ZM52.5 0V68M0 13.84H16.5V54.16H0M105 13.84H88.5V54.16H105M0 24.84H5.5V43.16H0M105 24.84H99.5V43.16H105"), svg("circle", { cx: 52.5, cy: 34, r: 9.15, class: "l" }),
+  $("map").replaceChildren(...field.map(l => svg("polyline", { points: l.map(p => p.join()).join(" "), class: "l" })),
     ...marks.map((m, i) => {
       const g = svg("g", { class: "t", tabindex: 0, role: "button", "aria-label": m.name });
       g.append(svg("circle", { cx: m.x, cy: m.y, r: 4.5, class: "hit" }), svg("circle", { cx: m.x, cy: m.y, r: 1.9, class: "dot" }));
@@ -354,7 +353,7 @@ $("file").onchange = () => $("file").files[0] && send($("file").files[0]);
 $("back").onclick = e => { e.preventDefault(); guard(home)(); };
 for (const t of ["dragover", "dragleave", "drop"]) $("drop").addEventListener(t, e => { e.preventDefault(); $("drop").classList.toggle("over", t === "dragover"); if (t === "drop" && e.dataTransfer.files[0]) send(e.dataTransfer.files[0]); });
 guard(async () => {
-  const l = await call("/api/landmarks"); marks = l.points; least = l.min; map();
+  const l = await call("/api/landmarks"); marks = l.points; field = l.lines; least = l.min; map();
   const id = new URLSearchParams(location.search).get("id");
   if (id) await open(id); else await home();
 })();

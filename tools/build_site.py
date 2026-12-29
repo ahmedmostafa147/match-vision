@@ -13,6 +13,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SITE, WEB, CODE = ROOT / "site", ROOT / "web", ROOT / "src/etv"
+MODULES = "pitch.py", "offside.py", "paint.py", "referee.py", "people.py", "camera.py", "scene.py"
 MODEL = ROOT / "models/yolo11n.onnx"
 HOME = "https://offside-line.vercel.app"  # link previews need the full address
 TITLE = "خط التسلل: حكم من صورة، وهامش الغلط معاه"
@@ -38,7 +39,7 @@ def build() -> None:
     shutil.rmtree(SITE, ignore_errors=True)
     shutil.copytree(WEB, SITE, ignore=shutil.ignore_patterns("bridge.py"))
     (SITE / "etv").mkdir()
-    for name in ("offside.py", "paint.py", "referee.py", "people.py", "camera.py", "scene.py"):
+    for name in MODULES:
         shutil.copy(CODE / name, SITE / "etv")
     shutil.copy(WEB / "bridge.py", SITE / "etv")
     shutil.copy(MODEL, SITE)

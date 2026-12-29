@@ -21,16 +21,18 @@ from etv import referee
 from etv.offside import Line, Marks, Player, judge
 from etv.offside_api import find_people
 from etv.paint import find_line
+from etv.pitch import AREA, AREA_HALF, LENGTH, SIX, SIX_HALF, SPOT, WIDTH
 from record import add_json, save
 
 ROOT = Path("data/raw/soccertrack_v2")
 VIDEO = ROOT / "videos/118575/118575_panorama_1st_half.mp4"
-CORNERS = {"goal far": (0, 13.84), "goal near": (0, 54.16), "box far": (16.5, 13.84),
-           "box near": (16.5, 54.16), "six far": (5.5, 24.84), "six near": (5.5, 43.16),
-           "g6 far": (0, 24.84), "g6 near": (0, 43.16)}
-EDGES = [("goal far", "goal near", 0, 0), ("box far", "box near", 0, 16.5), ("six far", "six near", 0, 5.5),
-         ("goal far", "box far", 1, 13.84), ("goal near", "box near", 1, 54.16),
-         ("g6 far", "six far", 1, 24.84), ("g6 near", "six near", 1, 43.16)]
+# y from the far touchline, rounded like the names in the keypoints file
+FAR, NEAR, FAR_6, NEAR_6 = (round(WIDTH / 2 + d, 2) for d in (-AREA_HALF, AREA_HALF, -SIX_HALF, SIX_HALF))
+CORNERS = {"goal far": (0, FAR), "goal near": (0, NEAR), "box far": (AREA, FAR), "box near": (AREA, NEAR),
+           "six far": (SIX, FAR_6), "six near": (SIX, NEAR_6), "g6 far": (0, FAR_6), "g6 near": (0, NEAR_6)}
+EDGES = [("goal far", "goal near", 0, 0), ("box far", "box near", 0, AREA), ("six far", "six near", 0, SIX),
+         ("goal far", "box far", 1, FAR), ("goal near", "box near", 1, NEAR),
+         ("g6 far", "six far", 1, FAR_6), ("g6 near", "six near", 1, NEAR_6)]
 PAINT = {0: (14.5, 53), 5.5: (25.5, 42.5), 16.5: (14.5, 53)}  # where each parallel line is painted
 W = 1920
 GAPS = (.1, .3, .5, 1., 2., 3.)
@@ -59,7 +61,7 @@ class Box:
                    json.loads((raw / "118575_keypoints.json").read_text(encoding="utf8")).items()}
         rough = {}
         for name, (x, y) in CORNERS.items():
-            p = clicked.get((x if side == "left" else 105 - x, y))
+            p = clicked.get((x if side == "left" else LENGTH - x, y))
             if p is not None:
                 rough[name] = np.unravel_index(((fx - p[0]) ** 2 + (fy - p[1]) ** 2).argmin(), fx.shape)[::-1]
         a = np.array(list(rough.values()), float)
@@ -132,7 +134,7 @@ class Box:
         return cv2.resize(part, None, fx=k, fy=k, interpolation=cv2.INTER_CUBIC)
 
     def near(self, x: float, y: float) -> bool:
-        return (x if self.side == "left" else 105 - x) < 17 and 13 < y < 55
+        return (x if self.side == "left" else LENGTH - x) < 17 and 13 < y < 55
 
     def image(self, frame, bent: bool = False):
         return cv2.remap(frame, *(self.maps if bent else self.straight), cv2.INTER_CUBIC)
@@ -187,8 +189,8 @@ def check_reference(both) -> None:
         gray = box.image(box.frame(1000)).min(2)
         y, x = np.mgrid[0:gray.shape[0], 0:W]
         g = project(box.h, np.stack([x.ravel(), y.ravel()], 1))
-        near = (abs(g[:, 1] - 34) < 3) & (g[:, 0] > 18.8) & (g[:, 0] < 21.4)
-        r, light = np.hypot(g[near, 0] - 11, g[near, 1] - 34), gray.ravel()[near]
+        near = (abs(g[:, 1] - WIDTH / 2) < 3) & (g[:, 0] > 18.8) & (g[:, 0] < 21.4)
+        r, light = np.hypot(g[near, 0] - SPOT, g[near, 1] - WIDTH / 2), gray.ravel()[near]
         rings = np.arange(8.2, 10, .04)
         arc = rings[np.argmax([np.median(light[abs(r - v) < .06]) if (abs(r - v) < .06).sum() > 5 else 0 for v in rings])]
         print(f"reference {box.side}: lines off by {', '.join(f'{100 * v:.0f}' for v in box.left_over.values())} cm;"
@@ -322,7 +324,7 @@ def teams(frames: set[int]) -> dict[int, np.ndarray]:
                     break
                 now = out.setdefault(int(m[1]) - 251, []) if int(m[1]) - 251 in frames else None
             elif now is not None and (m := re.search(r'playerId="(\d+)" loc="\[([-\d.]+), ([-\d.]+)\]', line)):
-                now.append((int(m[1]) > 476364, float(m[2]) * 105, float(m[3]) * 68))
+                now.append((int(m[1]) > 476364, float(m[2]) * LENGTH, float(m[3]) * WIDTH))
     return {k: np.array(v, float) for k, v in out.items()}
 
 

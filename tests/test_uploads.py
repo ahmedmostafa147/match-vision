@@ -11,8 +11,9 @@ import pytest
 from fastapi.testclient import TestClient
 
 from etv import api, matches, players, review, uploads
-from etv.pitch import LANDMARKS, Pitch
-from test_pitch import panorama
+from etv.panorama import Panorama
+from etv.pitch import LANDMARKS, markings
+from test_panorama import panorama
 
 
 @pytest.fixture
@@ -38,7 +39,7 @@ def film(tmp_path_factory):
 
 
 def marked(*leave_out):
-    """Correct clicks, for a video a quarter of the size of the panorama in test_pitch."""
+    """Correct clicks, for a video a quarter of the size of the panorama in test_panorama."""
     spots = panorama(np.array([xy for _, xy in LANDMARKS.values()], float)) / 4
     return {k: p.tolist() for k, p in zip(LANDMARKS, spots) if k not in leave_out}
 
@@ -58,7 +59,7 @@ def settled(client, match_id):
 
 def attack(video, rows=None, model="", imgsz=0, progress=None):
     """In place of the model: ten players walk to the left goal between seconds 4 and 8."""
-    pitch, out = Pitch(np.array(list(marked().values())),
+    pitch, out = Panorama(np.array(list(marked().values())),
                        np.array([xy for _, xy in LANDMARKS.values()], float), (1024, 360)), []
     for n in range(60):
         progress(n + 1, 60)
@@ -76,7 +77,7 @@ def test_from_upload_to_clips(client, film, monkeypatch, tmp_path):
     url = f"/api/uploads/{m['id']}"
     assert client.get(f"{url}/frame.jpg", params={"t": 999}).content[:2] == b"\xff\xd8"
     fit = client.put(f"{url}/points", json={"points": marked()}).json()
-    assert fit["ready"] and max(fit["errors"].values()) < 2 and len(fit["lines"]) == 7
+    assert fit["ready"] and max(fit["errors"].values()) < 2 and len(fit["lines"]) == len(markings())
     assert client.post(f"{url}/start").status_code == 202
     assert settled(client, m["id"])["state"] == "done"
     assert client.get("/api/uploads").json() == []

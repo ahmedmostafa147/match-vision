@@ -65,6 +65,7 @@ missed roughly 5 to 8 of about 250 players, counted by eye, mostly behind anothe
 is not a replacement for VAR.
 
 ## Files
+- `etv/pitch.py`: the sizes and lines of a pitch
 - `etv/camera.py`: finds the pitch and the camera
 - `etv/scene.py`: teams, last defender, and the answer after one tap
 - `etv/offside.py`: the geometry of the marks by hand

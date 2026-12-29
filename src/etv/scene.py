@@ -12,8 +12,9 @@ import cv2
 import numpy as np
 from pydantic import BaseModel
 
-from etv.camera import LENGTH, WIDTH, Camera, locate, pitch
+from etv.camera import Camera, locate
 from etv.offside import leaning
+from etv.pitch import AREA, LENGTH, WIDTH, markings
 from etv.referee import Picture
 
 # When a found pitch is believed, set with tools/evaluate_camera.py. SHOWN: metres of pitch line in
@@ -23,7 +24,6 @@ GRASS = .26  # metres, what is left of a gap's mistake when the camera is known 
 TRIES = 4000
 SURE = .99
 ARM = .25  # the first quarter of a person's box may be an arm, which does not count
-AREA = 16.5
 
 
 @dataclass
@@ -103,7 +103,7 @@ def read(image: np.ndarray, people: np.ndarray) -> Scene:
 def drawing(camera: Camera, size: tuple[int, int]) -> list[list[list[float]]]:
     """The pitch as lines on the picture (width, height), only what is inside it."""
     middle, shapes = camera.h @ [*camera.metres([[size[0] / 2, size[1] * .7]])[0], 1], []
-    for line in pitch(1.):
+    for line in markings(1.):
         q = np.c_[line, np.ones(len(line))] @ camera.h.T
         front = q[:, 2] * np.sign(middle[2]) > 1e-6
         p = np.where(front[:, None], q[:, :2] / np.where(front, q[:, 2], 1)[:, None], -1e6)

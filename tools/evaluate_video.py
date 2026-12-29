@@ -17,6 +17,7 @@ from scipy.optimize import linear_sum_assignment
 from etv import log
 from etv.attacks import find_attacks, limits
 from etv.config import Players, load, parse
+from etv.pitch import LENGTH
 from etv.players import HZ, average_x, detect_once, on_pitch, read_pitch
 from etv.soccertrack import FPS, load_match, read_players
 from evaluate_attacks import measure, show, tune
@@ -118,7 +119,7 @@ def main() -> None:
         if 0 <= n < len(signal):
             signal[n] = x
     ok = ~np.isnan(signal)
-    result |= {"average_error_m": np.median(abs(signal - half.players)[ok]) * 105,
+    result |= {"average_error_m": np.median(abs(signal - half.players)[ok]) * LENGTH,
                "average_correlation": np.corrcoef(signal[ok], half.players[ok])[0, 1]}
     print(f"average position: error median {result['average_error_m']:.2f} m, "
           f"correlation {result['average_correlation']:.3f}")

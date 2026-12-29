@@ -4,6 +4,7 @@ import numpy as np
 import pytest
 
 from etv import camera
+from etv.pitch import markings
 
 W, H = 1080, 608
 NEAR_GOAL = np.array([[2.6, 13, 28.5, 14, -43, 25.5, 0]])  # high, close to the penalty area
@@ -12,7 +13,7 @@ NEAR_GOAL = np.array([[2.6, 13, 28.5, 14, -43, 25.5, 0]])  # high, close to the 
 def drawn(net: bool, numbers=NEAR_GOAL) -> tuple[np.ndarray, np.ndarray]:
     rng, h = np.random.default_rng(0), camera.to_picture(numbers, W, H)[0]
     image = np.clip(np.array([50, 120, 60]) + rng.normal(0, 5, (H, W, 1)), 0, 255).astype(np.uint8)
-    for line in camera.pitch(.5):
+    for line in markings(.5):
         q = np.c_[line, np.ones(len(line))] @ h.T
         cv2.polylines(image, [np.int32(q[:, :2] / q[:, 2:])], False, (225, 235, 230), 3, cv2.LINE_AA)
     if net:  # white threads over the goal line, from post to post

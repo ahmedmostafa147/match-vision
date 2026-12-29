@@ -15,7 +15,8 @@ Never write a number that was not measured. State its conditions, and the comman
 ```
 
 ## Code
-- Match clips: `players.py` (YOLO on the panorama, saved in `runs/`), `pitch.py` (pixels to metres),
+- Match clips: `players.py` (YOLO on the panorama, saved in `runs/`), `pitch.py` (the pitch itself: sizes, lines, the
+  two ways to count y; also for the offside check), `panorama.py` (pixels to metres),
   `attacks.py` (when), `clips.py` (the virtual camera), `matches.py` (one match on disk),
   `uploads.py` and `review.py` (the pages `new.html` and `review.html`), `soccertrack.py` (the data set)
 - Offside: `camera.py` (finds the pitch in a picture), `scene.py` (teams, last defender, one-tap answer),
@@ -28,7 +29,7 @@ Never write a number that was not measured. State its conditions, and the comman
   its settings, commit, versions and input files
 - Server: `api.py` starts everything; `guard.py` refuses other web sites
 - `web/` and `tools/build_site.py`: the offside page as static files, with Python in the browser.
-  These modules also run there, with OpenCV 4.11: offside, paint, referee, people, camera, scene
+  These modules also run there, with OpenCV 4.11: pitch, offside, paint, referee, people, camera, scene
 
 ## Environment
 - Python 3.12. `uv sync --extra cu128` makes `.venv` from `uv.lock`; `--extra cpu` without a GPU

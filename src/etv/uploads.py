@@ -25,7 +25,8 @@ from pydantic import BaseModel
 
 from etv import config, review
 from etv.matches import Match
-from etv.pitch import LANDMARKS, MARKINGS, Pitch
+from etv.panorama import Panorama
+from etv.pitch import AREA, LANDMARKS, LENGTH, WIDTH, markings
 
 ROOT = Path("data/matches")
 EXTENSIONS = {".mp4", ".mov", ".avi", ".mkv", ".webm"}
@@ -125,13 +126,13 @@ def check(info: dict, points: dict[str, tuple[float, float]]) -> dict:
         return result
     names = list(points)
     metres = np.array([LANDMARKS[k][1] for k in names], float)
-    if not (metres[:, 0].min() <= 16.5 and metres[:, 0].max() >= 88.5
-            and metres[:, 1].min() < 34 < metres[:, 1].max()):
+    if not (metres[:, 0].min() <= AREA and metres[:, 0].max() >= LENGTH - AREA
+            and metres[:, 1].min() < WIDTH / 2 < metres[:, 1].max()):
         return result | {"problem": "علّم نقط من الناحيتين: الشمال واليمين، والقريب والبعيد."}
     pixels, size = np.array([points[k] for k in names], float), (info["width"], info["height"])
 
-    def miss(use: np.ndarray, refine: bool = False) -> tuple[Pitch, np.ndarray]:
-        pitch = Pitch(pixels[use], metres[use], size, refine)
+    def miss(use: np.ndarray, refine: bool = False) -> tuple[Panorama, np.ndarray]:
+        pitch = Panorama(pixels[use], metres[use], size, refine)
         return pitch, np.linalg.norm(pitch.pixels(metres[use]) - pixels[use], axis=1)
 
     every = np.arange(len(names))
@@ -140,7 +141,7 @@ def check(info: dict, points: dict[str, tuple[float, float]]) -> dict:
     result["ready"] = bool(errors.max() <= WRONG * info["width"])
     if not result["ready"]:  # the wrong point is the one without which the others agree best
         result["suspect"] = names[min(every, key=lambda i: miss(np.delete(every, i))[1].max())]
-    for line in MARKINGS:
+    for line in markings(.25):
         p = pitch.pixels(line)
         if np.isfinite(p).all() and abs(p).max() < 5 * info["width"]:
             result["lines"].append(p.round(1).tolist())
@@ -154,7 +155,7 @@ def page() -> FileResponse:
 
 @router.get("/api/landmarks")
 def landmarks() -> dict:
-    return {"min": MIN_POINTS,
+    return {"min": MIN_POINTS, "lines": [line.round(2).tolist() for line in markings(.25)],
             "points": [{"key": k, "name": n, "x": x, "y": y} for k, (n, (x, y)) in LANDMARKS.items()]}
 
 

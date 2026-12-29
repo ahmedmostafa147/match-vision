@@ -5,7 +5,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 from etv import api, offside_api, scene
-from etv.camera import locate, pitch, to_picture
+from etv.camera import locate, to_picture
+from etv.pitch import markings
 
 W, H = 1080, 608
 CAMERA = np.array([[1.9, 20, 36, 50, -38, 15, 0]])
@@ -17,7 +18,7 @@ def shot(camera=CAMERA, lines=True):
     """A pitch with players: a red attacker at 17 m, the last blue defender at 14 m, a yellow keeper."""
     rng, h = np.random.default_rng(0), to_picture(camera, W, H)[0]
     image = np.clip(np.array([50, 120, 60]) + rng.normal(0, 5, (H, W, 1)), 0, 255).astype(np.uint8)
-    for line in pitch(.5) if lines else []:
+    for line in markings(.5) if lines else []:
         q = np.c_[line, np.ones(len(line))] @ h.T
         p = q[q[:, 2] > 1]
         cv2.polylines(image, [np.int32(p[:, :2] / p[:, 2:])], False, (225, 235, 230), 2, cv2.LINE_AA)

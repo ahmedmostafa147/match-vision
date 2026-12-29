@@ -1,7 +1,7 @@
 """Finds the pitch in one picture by itself: where the camera stands, where it looks, its zoom.
 
 1. paint()    what looks like a painted line: a long thin bright bar with darker grass on both sides
-2. pitch()    the lines of a real pitch, in metres; the laws of the game fix nearly all of them
+2. markings() the lines of a real pitch, in metres (pitch.py); the laws of the game fix nearly all of them
 3. locate()   thousands of cameras are tried: spread out evenly, and worked out from three or four
               straight lines of the paint. In the right one the drawn pitch lies on the paint and all of
               the paint lies on the drawn pitch. The best tries are then improved.
@@ -15,8 +15,8 @@ from dataclasses import dataclass
 import cv2
 import numpy as np
 
-LENGTH, WIDTH = 105.0, 68.0
-CIRCLE = 9.15
+from etv.pitch import AREA, AREA_HALF, LENGTH, SIX, SIX_HALF, WIDTH, markings
+
 WIDE = 1080  # the picture is worked on at this width; pixels below are pixels of it
 EDGE, CELLS = 40, 4  # metres around the pitch in the distance map, and its cells per metre
 USUAL = np.array([0, 0, 0, LENGTH / 2, -40, 15, 0])  # where TV cameras stand, and how far from
@@ -105,29 +105,10 @@ def thin(mask: np.ndarray, most: float = 9) -> np.ndarray:
 
 # ---- the pitch ---------------------------------------------------------------------------
 
-def pitch(step: float = .5) -> list[np.ndarray]:
-    """The painted lines of a pitch as rows of points, step metres apart."""
-    def line(*ends) -> np.ndarray:
-        a, b = np.array(ends, float)
-        return np.linspace(a, b, max(2, int(np.hypot(*(b - a)) / step)))
-
-    def round_(x: float, half: float) -> np.ndarray:
-        t = np.arange(-half, half, step / CIRCLE)
-        return np.stack([x + CIRCLE * np.cos(t), WIDTH / 2 + CIRCLE * np.sin(t)], 1)
-
-    m, lines = WIDTH / 2, [line((0, 0), (LENGTH, 0)), line((0, WIDTH), (LENGTH, WIDTH)),
-                           line((LENGTH / 2, 0), (LENGTH / 2, WIDTH)), round_(LENGTH / 2, np.pi)]
-    end = [line((0, 0), (0, WIDTH)), round_(11, .927)]
-    for deep, half in ((16.5, 20.16), (5.5, 9.16)):
-        end += [line((deep, m - half), (deep, m + half)),
-                line((0, m - half), (deep, m - half)), line((0, m + half), (deep, m + half))]
-    return lines + end + [np.stack([LENGTH - p[:, 0], p[:, 1]], 1) for p in end]
-
-
 def distance_map() -> np.ndarray:
     """For every place on and around the pitch: metres to the nearest painted line."""
     free = np.ones((int((WIDTH + 2 * EDGE) * CELLS), int((LENGTH + 2 * EDGE) * CELLS)), np.uint8)
-    x, y = ((np.concatenate(pitch(.1)) + EDGE) * CELLS).round().astype(int).T
+    x, y = ((np.concatenate(markings(.1)) + EDGE) * CELLS).round().astype(int).T
     free[y, x] = 0
     return cv2.distanceTransform(free, cv2.DIST_L2, 5) / CELLS
 
@@ -222,7 +203,7 @@ class Search:
     def detail(self, points: int, step: float) -> None:
         some = np.random.default_rng(0).permutation(len(self.all))[:points]
         self.points = np.c_[self.all[some], np.ones(len(some))].T
-        self.lines = np.concatenate(pitch(step))
+        self.lines = np.concatenate(markings(step))
 
     def misses(self, c: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
         """Pixels from paint to the nearest pitch line, from pitch lines to paint, and which are in view."""
@@ -412,8 +393,8 @@ def lay(c: np.ndarray, which: np.ndarray, names: np.ndarray, ends: np.ndarray, w
     return c[np.sort(one)]
 
 
-ACROSS = np.array([0, 5.5, 16.5, LENGTH / 2, LENGTH - 16.5, LENGTH - 5.5, LENGTH])  # x of the straight lines
-ALONG = WIDTH / 2 + np.array([-WIDTH / 2, -20.16, -9.16, 9.16, 20.16, WIDTH / 2])  # and y of the others
+ACROSS = np.array([0, SIX, AREA, LENGTH / 2, LENGTH - AREA, LENGTH - SIX, LENGTH])  # x of the straight lines
+ALONG = WIDTH / 2 + np.array([-WIDTH / 2, -AREA_HALF, -SIX_HALF, SIX_HALF, AREA_HALF, WIDTH / 2])  # and y of the others
 
 
 Known = tuple[np.ndarray, np.ndarray, np.ndarray]  # cameras, and the lines each came from: see lay()

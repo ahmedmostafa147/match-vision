@@ -6,6 +6,8 @@ from pathlib import Path
 
 import numpy as np
 
+from etv.pitch import LENGTH, WIDTH
+
 FPS = 25
 KEY_EVENTS = {"SHOT", "GOAL", "CROSS"}
 FRAME = re.compile(r'frameNumber="(\d+)" eventPeriod="(\w+)"')
@@ -55,7 +57,7 @@ def read_players(lines, period: str, frames: range) -> list[np.ndarray]:
                 break
             current = found.setdefault(frame, []) if m[2] == period and frame in frames else None
         elif current is not None and (m := PLAYER.search(line)):
-            current.append((float(m[1]) * 105, float(m[2]) * 68))
+            current.append((float(m[1]) * LENGTH, float(m[2]) * WIDTH))
     return [np.array(found.get(f, []), float).reshape(-1, 2) for f in frames]
 
 
@@ -67,7 +69,7 @@ def load_match(root: Path, match: str, step: int = 5) -> list[Half]:
     halves = []
     for n, period, name in ((1, "FIRST_HALF", "1st"), (2, "SECOND_HALF", "2nd")):
         ball = np.load(root / f"ball/{match}_{name}_ball.npz", allow_pickle=False)["x"]
-        ball = ball[::step] / 105 + 0.5  # metres from the centre spot -> 0..1
+        ball = ball[::step] / LENGTH + 0.5  # metres from the centre spot -> 0..1
         size = min(len(ball), len(positions[period]))
         events = [(int(a["position"]) / 1000, a["label"]) for a in actions
                   if a["gameTime"].startswith(str(n)) and a["label"] in KEY_EVENTS]

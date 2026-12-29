@@ -16,6 +16,7 @@ import evaluate_offside as e
 from etv import camera, referee, scene
 from etv.offside import Marks
 from etv.offside_api import find_people
+from etv.pitch import AREA, turn_y
 
 SECOND, OUT = 1856.0, Path("web/example")
 W, H = 1280, 600
@@ -24,7 +25,7 @@ SIZE = 1280, 640  # of the levelled picture
 
 def level(ground: np.ndarray, grid: np.ndarray) -> np.ndarray:
     """The levelled picture -> the askew one, from the askew one's place on the grass."""
-    seen, metres = e.project(np.linalg.inv(ground), grid), np.c_[grid[:, 0], camera.WIDTH - grid[:, 1]]
+    seen, metres = e.project(np.linalg.inv(ground), grid), turn_y(grid)
     at = lambda c: e.project(camera.to_picture(c[None], W, H)[0], metres)  # noqa: E731
     fit = least_squares(lambda c: (at(c) - seen).ravel(), [2, 14, 40, 51, -16, 8, -.2], x_scale=[.1, 1, 1, 3, 3, 1, .02])
     print(f"askew camera {fit.x.round(2).tolist()}, {np.abs(fit.fun).max():.1f} px off at most")
@@ -34,7 +35,7 @@ def level(ground: np.ndarray, grid: np.ndarray) -> np.ndarray:
 
 def main() -> None:
     box = e.Box("left")
-    grid = np.array([(x, y) for x in np.linspace(0, 16.5, 12) for y in np.linspace(14, 53, 20)])
+    grid = np.array([(x, y) for x in np.linspace(0, AREA, 12) for y in np.linspace(14, 53, 20)])
     flat = box.pixels(grid)
     pano = np.stack([cv2.remap(m, *flat.T.astype(np.float32)[:, None], cv2.INTER_LINEAR)[0] for m in box.straight], 1)
     left, scale = pano.min(0) + [232, -45], 2.1  # the part of the panorama to show, and its size

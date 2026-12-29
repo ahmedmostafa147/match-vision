@@ -1,7 +1,7 @@
 // The program of the public page: our own Python files (Pyodide) and YOLO (ONNX Runtime), both
 // inside the visitor's browser. No picture is sent anywhere.
 const PYODIDE = "https://cdn.jsdelivr.net/pyodide/v0.29.5/full/", ORT = "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/";
-const FILES = ["offside.py", "paint.py", "referee.py", "people.py", "camera.py", "scene.py", "bridge.py"];
+const FILES = ["pitch.py", "offside.py", "paint.py", "referee.py", "people.py", "camera.py", "scene.py", "bridge.py"];
 const say = state => postMessage({ state });
 let ready, network, turn = Promise.resolve();
 
