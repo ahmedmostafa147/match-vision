@@ -20,10 +20,10 @@ There is no server, and no picture leaves the visitor's device.
 
 ### Measured
 70 pictures made from one match (118575 of SoccerTrack v2) that were not used for any setting, 40 of them
-turned to the usual places of TV cameras. The page accepted 52 and said "pitch not found" for 18. All of
+turned to the usual places of TV cameras. The page accepted 51 and said "pitch not found" for 19. All of
 the accepted ones were in the right place on the pitch. The mistake in the gap between two places was 11 to
-12 cm in the middle case. The stated margin held for 100% of the pairs from TV places and 99% from the
-low camera of the match; in the worst single picture for only 68%, so look at the drawn lines.
+12 cm in the middle case. The stated margin held for 96% of the pairs, both from TV places and from
+the low camera of the match; in the worst single picture for only 60%, so look at the drawn lines.
 Real TV footage: one shot, right against a camera fitted by hand. Teams: checked by eye on five pictures.
 
 ## Marking by hand

@@ -66,7 +66,9 @@ class Pitch:
             flat = self._flatten(pixels, lens)
             return (self._project(flat, self._homography(flat, metres)) - metres).ravel()
 
-        fits = [least_squares(error, [f, 0.5, h / w / 2], loss="soft_l1", max_nfev=60,
+        # diff_step: findHomography() works in float32, so it does not feel the usual step of 1e-8. The
+        # slope was then noise, and the same clicks could give a pitch metres away on another computer.
+        fits = [least_squares(error, [f, 0.5, h / w / 2], loss="soft_l1", max_nfev=300, diff_step=1e-4,
                               bounds=([0.33, 0.3, -0.5], [3, 0.7, 0.8]))
                 for f in (0.4, 0.6, 1.0)]  # several starts, to avoid a bad local fit
         self.lens = min(fits, key=lambda r: r.cost).x

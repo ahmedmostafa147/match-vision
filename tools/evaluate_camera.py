@@ -5,7 +5,7 @@
 The pictures are cut from the panorama of match 118575 (SoccerTrack v2, CC BY 4.0). `here`: a camera
 that turns and zooms at the place of the panorama. `tv`: the grass as seen from the usual places of
 TV cameras, higher and further back; only the grass is right in those, people are smeared.
-The calibration that gives the right answer is itself about 0.4 m off at the marked points.
+The calibration that gives the right answer is itself about 0.5 m off at the marked points (median).
 
 A gap is how much nearer to the goal one place is than another; offside is a gap. For each picture:
 the mistake in the gap of pairs of places up to 5 m apart along the pitch and 30 m across it.

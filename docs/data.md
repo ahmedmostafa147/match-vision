@@ -26,7 +26,7 @@ Put these files under `data/raw/soccertrack_v2/`, with the same paths as in the 
 | 128057, 132831 | the official test matches: not used for anything |
 
 The pictures of `evaluate_camera.py` are all cut from the first half of 118575 with one calibration,
-which is itself about 0.4 m off at the marked points.
+which is itself about 0.5 m off at the marked points (median).
 
 ## City clip: counting
 - **Video:** `data/raw/city.mp4`, clip 34265 of [Mixkit](https://mixkit.co/free-stock-video/): 720p, 24 images per

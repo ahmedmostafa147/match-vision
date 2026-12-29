@@ -55,3 +55,11 @@ def test_looks_for_players_a_little_above_the_far_line():
     (first, last), (top, bottom) = pitch.rows(), pitch.crop()
     assert 90 < first - top < 110 and 0 < bottom - last < 40  # a far player is about 60 rows tall
     assert bottom <= 1440 and isinstance(top, int) and isinstance(bottom, int)
+
+
+def test_a_move_too_small_to_see_does_not_move_the_pitch():
+    known = np.array([xy for _, xy in LANDMARKS.values()], float)
+    new, rng = grid((7, 33, 60, 98), (5, 40, 63)), np.random.default_rng(1)
+    for _ in range(25):  # what another processor or NumPy may give for the same clicks
+        pixels = panorama(known) + rng.normal(0, 1e-9, (len(known), 2))
+        np.testing.assert_allclose(Pitch(pixels, known, SIZE)(panorama(new)), new, atol=0.05)

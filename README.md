@@ -32,8 +32,8 @@ below comes from the command next to it, on the data described in [docs/data.md]
 | Shots, goals and crosses inside the clips | 26 of 31; 27% by chance | the same half; the rule was tuned on it | the same |
 | The same with 5 s or more of build-up | 24 of 31 | the same; 13.2 of 47.9 minutes to watch | the same |
 | Attack rule on a match not used for tuning | 72 of 73; 45% by chance | 117093, **true positions, not video**, fixed limits | `evaluate_attacks.py` |
-| Pitch found by itself in one picture | 52 of 70, none over 5 m off | views cut from one match, 40 of them moved to TV places | `evaluate_camera.py tv 40 13` and `here 30 13` |
-| Mistake in the offside gap in those 52 | 0.11 to 0.12 m, median | places on the ground, not parts of the body | the same |
+| Pitch found by itself in one picture | 51 of 70, none over 5 m off | views cut from one match, 40 of them moved to TV places | `evaluate_camera.py tv 40 13` and `here 30 13` |
+| Mistake in the offside gap in those 51 | 0.11 to 0.12 m, median | places on the ground, not parts of the body | the same |
 | Vehicles counted | 117 of 142 at imgsz 640; 135 at 960 | one 20 s clip; 960 was chosen on it | `evaluate_count.py` |
 
 *By chance* means the same clips at random times.

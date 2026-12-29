@@ -18,8 +18,8 @@
 FP16 gave NaN boxes at 4096 on a GTX 1650. It was not seen at 640, but that was not tested on purpose.
 
 ## Measured
-- **Players:** 89.2% of 316,140 were found within 3 m of their true place, with 2.9 extra people per
-  image (referees and others). The median mistake was 0.81 m. One half of one match (118575).
+- **Players:** 89.2% of 316,140 were found within 3 m of their true place, with 3.0 extra people per
+  image (referees and others). The median mistake was 0.82 m. One half of one match (118575).
 - **Vehicles:** 117 of 142 crossings at 640 and 135 at 960, no extra ones. One 20 s clip.
 - mAP was not measured: there are no labelled boxes for either use.
 
