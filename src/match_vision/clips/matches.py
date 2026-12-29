@@ -14,10 +14,10 @@ from typing import NamedTuple
 import av
 import numpy as np
 
-from etv.attacks import Attack, find_attacks, limits
-from etv.clips import camera_path, cut
-from etv.config import USUAL, Players, Settings
-from etv.players import HZ, Progress, average_x, detect_once, log_progress, on_pitch, read_pitch
+from match_vision.clips.attacks import Attack, find_attacks, limits
+from match_vision.clips.cutting import camera_path, cut
+from match_vision.clips.players import HZ, Progress, average_x, detect_once, log_progress, on_pitch, read_pitch
+from match_vision.config import USUAL, Players, Settings
 
 
 @dataclass

@@ -11,6 +11,8 @@ import time
 import cv2
 from ultralytics import YOLO
 
+from match_vision.config import MODEL
+
 # COCO classes relevant to traffic: person, bicycle, car, motorcycle, bus, truck
 TRAFFIC_CLASSES = [0, 1, 2, 3, 5, 7]
 
@@ -18,7 +20,7 @@ TRAFFIC_CLASSES = [0, 1, 2, 3, 5, 7]
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--source", default="0", help="webcam index or video path")
-    parser.add_argument("--model", default="models/yolo11n.pt")
+    parser.add_argument("--model", default=MODEL)
     parser.add_argument("--tracker", default="bytetrack.yaml")
     parser.add_argument("--conf", type=float, default=0.3)
     args = parser.parse_args()

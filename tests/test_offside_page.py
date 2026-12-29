@@ -3,8 +3,9 @@ import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 
-from etv import api, offside_api
-from test_offside import marks
+from match_vision import api
+from match_vision.offside import page
+from test_marks import marks
 from test_referee import ATTACKER, DEFENDER, KEEPER, draw
 
 
@@ -15,7 +16,7 @@ def grass():
 
 @pytest.fixture
 def client(monkeypatch):
-    monkeypatch.setattr(offside_api, "find_people", lambda image: np.array([KEEPER, DEFENDER, ATTACKER]))
+    monkeypatch.setattr(page, "people_in_picture", lambda image: np.array([KEEPER, DEFENDER, ATTACKER]))
     return TestClient(api.app, "http://127.0.0.1")
 
 
@@ -34,6 +35,6 @@ def test_over_http(client, grass):
     assert client.post("/api/offside/line", json=tap | {"picture": "gone"}).status_code == 404
     swapped = marks() | {"goal": "right"}
     assert client.post("/api/offside", json={"marks": swapped, "picture": added["id"]}).status_code == 422
-    for _ in range(offside_api.KEEP):
+    for _ in range(page.KEEP):
         client.post("/api/offside/picture?people=false", content=cv2.imencode(".png", grass[:300, :300])[1].tobytes())
-    assert len(offside_api.pictures) == offside_api.KEEP and added["id"] not in offside_api.pictures
+    assert len(page.pictures) == page.KEEP and added["id"] not in page.pictures

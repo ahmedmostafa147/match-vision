@@ -3,22 +3,22 @@ import hashlib
 import json
 import logging
 import os
-import threading
 from collections.abc import Callable
 from pathlib import Path
 
 import cv2
 import numpy as np
 
-from etv.panorama import Panorama
-from etv.pitch import LENGTH, WIDTH
+from match_vision.clips.panorama import Panorama
+from match_vision.config import MODEL
+from match_vision.detection import yolo
+from match_vision.pitch import LENGTH, WIDTH
 
 log = logging.getLogger(__name__)
 
 HZ = 5  # images looked at per second
 LEAST = 0.1  # confidence; on_pitch() chooses again, so this only has to be low enough
 PIECE = 1024 ** 2
-gpu = threading.Lock()  # a 4 GB card handles one video at a time
 Progress = Callable[[int, int], None]  # images done, images in the video
 
 
@@ -27,31 +27,26 @@ def log_progress(done: int, total: int) -> None:
         log.info("%d of %d", done, total)
 
 
-def detect(video: Path, rows: tuple[int, int], model: str = "models/yolo11n.pt", imgsz: int = 4096,
+def detect(video: Path, rows: tuple[int, int], model: str = MODEL, imgsz: int = 4096,
            progress: Progress = log_progress) -> np.ndarray:
     """One row per person: image number, foot x, foot y, confidence. `rows` is Panorama.crop().
 
     Image n is the first frame at or after n / HZ seconds. Counting frames instead would
     drift: at 24 frames per second by 2 minutes in a half. `progress` may raise to stop.
     """
-    from ultralytics import YOLO
     capture, found, last = cv2.VideoCapture(str(video)), [], -1
     rate, frames = capture.get(cv2.CAP_PROP_FPS), capture.get(cv2.CAP_PROP_FRAME_COUNT)
     total = max(1, int(frames / rate * HZ)) if rate > 0 else 1
     try:
-        with gpu:
-            yolo = YOLO(model)
+        with yolo.gpu:
+            network = yolo.load(model)
             while capture.grab():
                 n = int(capture.get(cv2.CAP_PROP_POS_MSEC) / 1000 * HZ + 1e-6)
                 if n <= last:
                     continue
                 last = n
-                # FP32 on purpose: FP16 gave NaN boxes at 4096 on a GTX 1650, and was slower.
-                boxes = yolo.predict(capture.retrieve()[1][slice(*rows)], imgsz=imgsz, conf=LEAST,
-                                     classes=[0], quantize=32, max_det=300, verbose=False)[0].boxes
-                b = boxes.xyxy.cpu().numpy()
-                found.append(np.c_[np.full(len(b), n), (b[:, 0] + b[:, 2]) / 2,
-                                   b[:, 3] + rows[0], boxes.conf.cpu().numpy()])
+                b = yolo.people(network, capture.retrieve()[1][slice(*rows)], imgsz, LEAST, 300)
+                found.append(np.c_[np.full(len(b), n), (b[:, 0] + b[:, 2]) / 2, b[:, 3] + rows[0], b[:, 4]])
                 progress(min(n + 1, total), total)
     finally:
         capture.release()
@@ -72,7 +67,7 @@ def fingerprint(path: Path) -> str:
     return seen.hexdigest()
 
 
-def detect_once(video: Path, rows: tuple[int, int], model: str = "models/yolo11n.pt", imgsz: int = 4096,
+def detect_once(video: Path, rows: tuple[int, int], model: str = MODEL, imgsz: int = 4096,
                 progress: Progress = log_progress) -> np.ndarray:
     """detect(), saved in runs/ so that only the first call for a video is slow.
 

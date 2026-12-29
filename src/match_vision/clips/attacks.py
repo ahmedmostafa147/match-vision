@@ -3,7 +3,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from etv.config import USUAL
+from match_vision.config import USUAL
 
 # Tuned on the first half of the SoccerTrack v2 match 118575, from video.
 # Do not change them to fit a match they are measured on.

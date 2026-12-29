@@ -4,14 +4,15 @@ import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 
-from etv import api
-from etv.pipeline import Event, FrameResult
+from match_vision import api
+from match_vision.counting import page
+from match_vision.counting.pipeline import Event, FrameResult
 
 
 @pytest.fixture
 def client(tmp_path, monkeypatch):
-    monkeypatch.setattr(api, "UPLOADS", tmp_path)
-    api.jobs.clear()
+    monkeypatch.setattr(page, "UPLOADS", tmp_path)
+    page.jobs.clear()
     return TestClient(api.app, "http://127.0.0.1")
 
 
@@ -35,7 +36,7 @@ def wait(client, job_id):
 
 
 def test_full_job(client, monkeypatch, tmp_path):
-    monkeypatch.setattr(api.pipeline, "process", fake)
+    monkeypatch.setattr(page.pipeline, "process", fake)
     job = wait(client, upload(client).json()["id"])
     assert job["status"] == "done" and job["frame"] == 3
     assert job["events"] == [{"time_s": 0.1, "track_id": 7, "cls": "car", "direction": "in"}]
@@ -56,7 +57,7 @@ def test_rejects_bad_input(client, monkeypatch, tmp_path):
     assert upload(client, "a.exe").status_code == 415
     assert upload(client, y1="2").status_code == 422
     assert upload(client, x1="0.5", y1="0.5", x2="0.5", y2="0.5").status_code == 422
-    monkeypatch.setattr(api, "MAX_BYTES", 0)
+    monkeypatch.setattr(page, "MAX_BYTES", 0)
     assert upload(client).status_code == 413
     assert list(tmp_path.iterdir()) == []
 
@@ -79,12 +80,12 @@ def test_answers_only_to_its_own_address(client):
 def test_other_sites_cannot_change_anything(client, origin):
     send = {"files": {"file": ("a.mp4", b"x")}, "headers": {"origin": origin}}
     assert client.post("/api/jobs", **send).status_code == 403
-    assert not api.jobs
+    assert not page.jobs
     assert client.get("/", headers={"origin": origin}).status_code == 200
 
 
 def test_its_own_pages_can(client, monkeypatch):
-    monkeypatch.setattr(api.pipeline, "process", fake)
+    monkeypatch.setattr(page.pipeline, "process", fake)
     r = client.post("/api/jobs", files={"file": ("a.mp4", b"x")}, headers={"origin": "http://127.0.0.1"})
     assert r.status_code == 201
     wait(client, r.json()["id"])

@@ -14,13 +14,13 @@ from pathlib import Path
 import numpy as np
 from scipy.optimize import linear_sum_assignment
 
-from etv import log
-from etv.attacks import find_attacks, limits
-from etv.config import Players, load, parse
-from etv.pitch import LENGTH
-from etv.players import HZ, average_x, detect_once, on_pitch, read_pitch
-from etv.soccertrack import FPS, load_match, read_players
 from evaluate_attacks import measure, show, tune
+from match_vision import log
+from match_vision.clips.attacks import find_attacks, limits
+from match_vision.clips.players import HZ, average_x, detect_once, on_pitch, read_pitch
+from match_vision.clips.soccertrack import FPS, load_match, read_players
+from match_vision.config import Players, load, parse
+from match_vision.pitch import LENGTH
 from record import add_json, save
 
 STEP = FPS // HZ  # video frames from one image to the next

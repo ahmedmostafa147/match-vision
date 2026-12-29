@@ -6,8 +6,9 @@ import zipfile
 import pytest
 from fastapi.testclient import TestClient
 
-from etv import api, review
-from etv.matches import Clip, Match
+from match_vision import api
+from match_vision.clips import review
+from match_vision.clips.matches import Clip, Match
 
 
 @pytest.fixture

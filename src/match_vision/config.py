@@ -3,7 +3,7 @@
 A YAML file changes the ones it names, and an option on the command line wins over the file.
     configs/default.yaml   all of them, with the usual values
     configs/city.yaml      only what is different for one video
-The server has no command line of its own: it reads the file named in the variable ETV_CONFIG.
+The server has no command line of its own: it reads the file named in the variable MATCH_VISION_CONFIG.
 
 Numbers that were fitted by measuring, like those of the offside check, are not here: with
 another value the measured results no longer hold.
@@ -87,7 +87,7 @@ def load(path: str | Path | None) -> Settings:
 @lru_cache(1)
 def current() -> Settings:
     """The settings of the server, read once."""
-    return load(os.environ.get("ETV_CONFIG") or None)
+    return load(os.environ.get("MATCH_VISION_CONFIG") or None)
 
 
 def value(text: str) -> object:

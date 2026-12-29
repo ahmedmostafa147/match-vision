@@ -8,7 +8,7 @@ import av
 import cv2
 import numpy as np
 
-from etv.attacks import Attack
+from match_vision.clips.attacks import Attack
 
 SIZE = (1600, 720)  # size of a clip, 20:9 like a phone held sideways
 # These numbers are for the camera they were chosen on: an image 4096 wide, with the pitch in

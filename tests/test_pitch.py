@@ -5,9 +5,9 @@ from pathlib import Path
 import numpy as np
 
 import build_site
-from etv import camera
-from etv.panorama import Panorama
-from etv.pitch import LANDMARKS, LENGTH, markings, turn_y
+from match_vision.clips.panorama import Panorama
+from match_vision.offside import camera
+from match_vision.pitch import LANDMARKS, LENGTH, markings, turn_y
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -57,15 +57,17 @@ def test_both_ways_to_find_the_pitch_agree_on_one_picture():
 
 def test_the_browser_gets_every_module_it_needs():
     """A module that is missing there breaks only the public page, which no other test opens."""
-    asked = re.search(r"const FILES = \[(.*?)\]", (ROOT / "web/worker.js").read_text(encoding="utf8"))[1]
-    sent = set(re.findall(r'"([\w.]+)"', asked))
+    asked = re.search(r"const FILES = \[(.*?)\]", (ROOT / "web/worker.js").read_text(encoding="utf8"), re.S)[1]
+    sent = set(re.findall(r'"([\w./]+)"', asked))
     assert sent == {*build_site.MODULES, "bridge.py"}
     for name in sent:
-        folder = ROOT / ("web" if name == "bridge.py" else "src/etv")
-        for node in ast.walk(ast.parse((folder / name).read_text(encoding="utf8"))):
-            if isinstance(node, ast.ImportFrom) and node.module.split(".")[0] == "etv":
-                wanted = [node.module.split(".")[1]] if "." in node.module else [a.name for a in node.names]
-                assert {f"{w}.py" for w in wanted} <= sent, name
+        path = ROOT / ("web" if name == "bridge.py" else "src/match_vision") / name
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf8"))):
+            if isinstance(node, ast.ImportFrom) and node.module.startswith("match_vision"):
+                place = node.module.replace(".", "/").removeprefix("match_vision").strip("/")
+                wanted = {f"{place}.py"} if (ROOT / f"src/match_vision/{place}.py").is_file() else {
+                    f"{place}/{a.name}.py".strip("/") for a in node.names}
+                assert wanted <= sent, (name, wanted - sent)
             elif isinstance(node, (ast.Import, ast.ImportFrom)):
                 names = [node.module] if isinstance(node, ast.ImportFrom) else [a.name for a in node.names]
                 assert not {n.split(".")[0] for n in names} & {"scipy", "torch", "ultralytics", "fastapi", "av"}, name

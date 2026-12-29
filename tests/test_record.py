@@ -5,9 +5,9 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from etv.matches import Match
 from evaluate_camera import same_fit
 from evaluate_count import main as evaluate_count
+from match_vision.clips.matches import Match
 from record import add_json, save
 
 

@@ -24,9 +24,9 @@ for name in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS"):  # one thread per pictu
 import cv2  # noqa: E402
 import numpy as np  # noqa: E402
 
-from etv import camera, scene  # noqa: E402
-from etv.pitch import turn_y  # noqa: E402
-from etv.players import read_pitch  # noqa: E402
+from match_vision.clips.players import read_pitch  # noqa: E402
+from match_vision.offside import camera, scene  # noqa: E402
+from match_vision.pitch import turn_y  # noqa: E402
 from record import add_json, save  # noqa: E402
 
 ROOT = Path("data/raw/soccertrack_v2")
@@ -53,7 +53,7 @@ def views(kind: str, n: int, seed: int):
             z = np.load(f)
             yield cv2.imread(str(f.with_suffix(".png"))), z["h"], z["people"]
         return
-    from etv.offside_api import find_people
+    from match_vision.detection.yolo import people_in_picture as find_people
     video, rng = cv2.VideoCapture(str(VIDEO)), np.random.default_rng(seed)
     x, y = np.meshgrid(np.arange(W, dtype=float), np.arange(H, dtype=float))
     pixels, made = np.stack([x, y], -1).reshape(-1, 2), 0

@@ -3,7 +3,7 @@ import cv2
 import numpy as np
 from scipy.optimize import least_squares
 
-from etv.pitch import markings
+from match_vision.pitch import markings
 
 
 class Panorama:

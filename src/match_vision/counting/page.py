@@ -1,11 +1,4 @@
-"""HTTP API and dashboard.
-
-    python -m uvicorn etv.api:app --app-dir src
-Then open http://127.0.0.1:8000 (traffic) or http://127.0.0.1:8000/review (match clips,
-with links to /new for another match and /offside for the offside line).
-The variable ETV_CONFIG may name a YAML file with settings, see config.py.
-"""
-import contextlib
+"""The counting page and its API: videos are sent in, counted one after the other, and thrown away."""
 import csv
 import io
 import logging
@@ -13,42 +6,26 @@ import threading
 import time
 import uuid
 from collections import OrderedDict
-from collections.abc import AsyncIterator, Iterator
+from collections.abc import Iterator
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 import cv2
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse, Response, StreamingResponse
-from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from etv import config, offside_api, pipeline, review, uploads
-from etv import log as logs
-from etv.guard import HOSTS, SameOrigin
-from etv.players import gpu
+from match_vision import config
+from match_vision.counting import pipeline
+from match_vision.detection.yolo import gpu
 
 UPLOADS = Path("data/uploads")
 EXTENSIONS = {".mp4", ".mov", ".avi", ".mkv", ".webm"}
 MAX_BYTES = 500 * 1024 * 1024
 MAX_JOBS = 20  # finished jobs kept in memory
+LINE = config.USUAL.counting.line
 
 log = logging.getLogger(__name__)
-
-
-@contextlib.asynccontextmanager
-async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
-    logs.setup()
-    config.current()  # a mistake in the file stops the start, not the first job
-    yield
-
-
-app = FastAPI(title="match-vision", lifespan=lifespan)
-LINE = config.USUAL.counting.line
-app.add_middleware(SameOrigin)
-app.add_middleware(TrustedHostMiddleware, allowed_hosts=HOSTS)
-app.include_router(review.router)
-app.include_router(uploads.router)
-app.include_router(offside_api.router)
+router = APIRouter()
 
 
 @dataclass
@@ -117,12 +94,12 @@ def find(job_id: str) -> Job:
     return jobs[job_id]
 
 
-@app.get("/", include_in_schema=False)
+@router.get("/", include_in_schema=False)
 def dashboard() -> FileResponse:
     return FileResponse(Path(__file__).with_name("dashboard.html"))
 
 
-@app.post("/api/jobs", status_code=201)
+@router.post("/api/jobs", status_code=201)
 def create_job(file: UploadFile = File(), x1: float = Form(LINE[0], ge=0, le=1),
                y1: float = Form(LINE[1], ge=0, le=1), x2: float = Form(LINE[2], ge=0, le=1),
                y2: float = Form(LINE[3], ge=0, le=1)) -> dict:
@@ -152,19 +129,19 @@ def create_job(file: UploadFile = File(), x1: float = Form(LINE[0], ge=0, le=1),
     return job.public()
 
 
-@app.get("/api/jobs/{job_id}")
+@router.get("/api/jobs/{job_id}")
 def get_job(job_id: str) -> dict:
     return find(job_id).public()
 
 
-@app.post("/api/jobs/{job_id}/cancel")
+@router.post("/api/jobs/{job_id}/cancel")
 def cancel_job(job_id: str) -> dict:
     job = find(job_id)
     job.cancel = True
     return job.public()
 
 
-@app.get("/api/jobs/{job_id}/stream")
+@router.get("/api/jobs/{job_id}/stream")
 def stream(job_id: str) -> StreamingResponse:
     """Live annotated video as MJPEG; an <img> tag can play it."""
     job = find(job_id)
@@ -183,7 +160,7 @@ def stream(job_id: str) -> StreamingResponse:
     return StreamingResponse(parts(), media_type="multipart/x-mixed-replace; boundary=frame")
 
 
-@app.get("/api/jobs/{job_id}/frame.jpg")
+@router.get("/api/jobs/{job_id}/frame.jpg")
 def last_frame(job_id: str) -> Response:
     job = find(job_id)
     if job.jpeg is None:
@@ -191,7 +168,7 @@ def last_frame(job_id: str) -> Response:
     return Response(job.jpeg, media_type="image/jpeg")
 
 
-@app.get("/api/jobs/{job_id}/events.csv")
+@router.get("/api/jobs/{job_id}/events.csv")
 def events_csv(job_id: str) -> Response:
     job = find(job_id)
     text = io.StringIO()

@@ -3,8 +3,8 @@ import cv2
 import numpy as np
 import pytest
 
-from etv import camera
-from etv.pitch import markings
+from match_vision.offside import camera
+from match_vision.pitch import markings
 
 W, H = 1080, 608
 NEAR_GOAL = np.array([[2.6, 13, 28.5, 14, -43, 25.5, 0]])  # high, close to the penalty area

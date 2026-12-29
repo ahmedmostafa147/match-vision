@@ -1,7 +1,7 @@
 import numpy as np
 
-from etv.panorama import Panorama
-from etv.pitch import LANDMARKS
+from match_vision.clips.panorama import Panorama
+from match_vision.pitch import LANDMARKS
 
 SIZE = (4096, 1080)
 

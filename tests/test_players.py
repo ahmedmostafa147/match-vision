@@ -3,7 +3,7 @@ import shutil
 import numpy as np
 import pytest
 
-from etv import players
+from match_vision.clips import players
 
 ROWS = (80, 740)
 

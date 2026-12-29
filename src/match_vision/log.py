@@ -8,7 +8,7 @@ import logging
 
 def setup(level: int = logging.INFO) -> None:
     """Show the lines of this package, and leave those of other packages as they are."""
-    logger = logging.getLogger("etv")
+    logger = logging.getLogger("match_vision")
     logger.setLevel(level)
     if not logger.handlers:  # a second call must not print every line twice
         handler = logging.StreamHandler()

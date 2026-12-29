@@ -7,11 +7,13 @@ import argparse
 
 from ultralytics import YOLO
 
+from match_vision.config import MODEL
+
 
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--source", default="https://ultralytics.com/images/bus.jpg")
-    parser.add_argument("--model", default="models/yolo11n.pt")
+    parser.add_argument("--model", default=MODEL)
     parser.add_argument("--conf", type=float, default=0.3)
     args = parser.parse_args()
 

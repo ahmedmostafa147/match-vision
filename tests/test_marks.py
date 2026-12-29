@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from etv.offside import Marks, judge, leaning
+from match_vision.offside.marks import Marks, judge, leaning
 
 
 def camera(x, y, z=0.0):

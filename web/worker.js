@@ -1,7 +1,8 @@
 // The program of the public page: our own Python files (Pyodide) and YOLO (ONNX Runtime), both
 // inside the visitor's browser. No picture is sent anywhere.
 const PYODIDE = "https://cdn.jsdelivr.net/pyodide/v0.29.5/full/", ORT = "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/";
-const FILES = ["pitch.py", "offside.py", "paint.py", "referee.py", "people.py", "camera.py", "scene.py", "bridge.py"];
+const FILES = ["pitch.py", "detection/onnx.py", "offside/marks.py", "offside/paint.py", "offside/referee.py",
+  "offside/camera.py", "offside/scene.py", "bridge.py"];
 const say = state => postMessage({ state });
 let ready, network, turn = Promise.resolve();
 
@@ -14,13 +15,13 @@ async function start() {
   network.catch(() => {});  // the error is met where it is awaited
   const py = await loadPyodide({ indexURL: PYODIDE });
   await py.loadPackage(["numpy", "opencv-python", "pydantic"], { messageCallback() {} });
-  py.FS.mkdirTree("/home/pyodide/etv");
+  for (const folder of ["detection", "offside"]) py.FS.mkdirTree("/home/pyodide/match_vision/" + folder);
   for (const name of FILES) {
-    const r = await fetch("etv/" + name, { cache: "no-cache" });
+    const r = await fetch("match_vision/" + name, { cache: "no-cache" });
     if (!r.ok) throw new Error(name);
-    py.FS.writeFile("/home/pyodide/etv/" + name, await r.text());
+    py.FS.writeFile("/home/pyodide/match_vision/" + name, await r.text());
   }
-  return py.pyimport("etv.bridge");
+  return py.pyimport("match_vision.bridge");
 }
 
 async function picture({ id, pixels, width, height, people }) {

@@ -1,6 +1,6 @@
 import numpy as np
 
-from etv.people import boxes, prepare
+from match_vision.detection.onnx import boxes, prepare
 
 
 def test_the_picture_fits_the_network():

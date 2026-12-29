@@ -11,8 +11,8 @@ from collections import Counter
 
 import cv2
 
-from etv.config import Counting, parse
-from etv.pipeline import process
+from match_vision.config import Counting, parse
+from match_vision.counting.pipeline import process
 from record import add_json, save
 
 

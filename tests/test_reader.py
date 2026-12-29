@@ -3,7 +3,7 @@ import time
 
 import pytest
 
-from etv.reader import prefetch
+from match_vision.counting.reader import prefetch
 
 
 def test_keeps_order_and_every_frame():

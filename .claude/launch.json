@@ -2,12 +2,12 @@
   "version": "0.0.1",
   "configurations": [
     {
-      "name": "etv",
+      "name": "match-vision",
       "runtimeExecutable": ".venv\\Scripts\\python.exe",
       "runtimeArgs": [
         "-m",
         "uvicorn",
-        "etv.api:app",
+        "match_vision.api:app",
         "--app-dir",
         "src"
       ],

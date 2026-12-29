@@ -4,9 +4,10 @@ import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 
-from etv import api, offside_api, scene
-from etv.camera import locate, to_picture
-from etv.pitch import markings
+from match_vision import api
+from match_vision.offside import page, scene
+from match_vision.offside.camera import locate, to_picture
+from match_vision.pitch import markings
 
 W, H = 1080, 608
 CAMERA = np.array([[1.9, 20, 36, 50, -38, 15, 0]])
@@ -75,7 +76,7 @@ def test_no_pitch_no_answer():
 
 def test_over_http(monkeypatch):
     image, boxes = shot()
-    monkeypatch.setattr(offside_api, "find_people", lambda _: boxes)
+    monkeypatch.setattr(page, "people_in_picture", lambda _: boxes)
     client = TestClient(api.app, "http://127.0.0.1")
     key = client.post("/api/offside/picture", content=cv2.imencode(".png", image)[1].tobytes()).json()["id"]
     found = client.post("/api/offside/scene", json={"picture": key}).json()

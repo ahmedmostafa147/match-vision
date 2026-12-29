@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from etv.attacks import RANGE, Attack, find_attacks, limits, score
+from match_vision.clips.attacks import RANGE, Attack, find_attacks, limits, score
 
 HZ = 5
 RAW = {"smooth_s": 0, "before_s": 0, "after_s": 0}

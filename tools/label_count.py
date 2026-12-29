@@ -11,8 +11,8 @@ from pathlib import Path
 
 import cv2
 
-from etv.config import Counting, parse
-from etv.reader import seconds
+from match_vision.config import Counting, parse
+from match_vision.counting.reader import seconds
 
 KEYS = {"c": "car", "m": "motorcycle", "b": "bus", "t": "truck", "y": "bicycle",
         "k": "tuktuk", "i": "microbus"}

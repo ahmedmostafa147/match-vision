@@ -1,6 +1,6 @@
 import numpy as np
 
-from etv.soccertrack import read_players, read_positions
+from match_vision.clips.soccertrack import read_players, read_positions
 
 XML = """<data>
   <frame matchTime="0" frameNumber="251" eventPeriod="FIRST_HALF" ballStatus="ALIVE">

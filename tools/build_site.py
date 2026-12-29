@@ -12,8 +12,9 @@ from functools import partial
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-SITE, WEB, CODE = ROOT / "site", ROOT / "web", ROOT / "src/etv"
-MODULES = "pitch.py", "offside.py", "paint.py", "referee.py", "people.py", "camera.py", "scene.py"
+SITE, WEB, CODE = ROOT / "site", ROOT / "web", ROOT / "src/match_vision"
+MODULES = ("pitch.py", "detection/onnx.py",
+           *(f"offside/{name}.py" for name in ("marks", "paint", "referee", "camera", "scene")))
 MODEL = ROOT / "models/yolo11n.onnx"
 HOME = "https://offside-line.vercel.app"  # link previews need the full address
 TITLE = "خط التسلل: حكم من صورة، وهامش الغلط معاه"
@@ -38,13 +39,13 @@ def build() -> None:
         raise SystemExit("models/yolo11n.onnx is missing: yolo export model=models/yolo11n.pt format=onnx dynamic=True")
     shutil.rmtree(SITE, ignore_errors=True)
     shutil.copytree(WEB, SITE, ignore=shutil.ignore_patterns("bridge.py"))
-    (SITE / "etv").mkdir()
     for name in MODULES:
-        shutil.copy(CODE / name, SITE / "etv")
-    shutil.copy(WEB / "bridge.py", SITE / "etv")
+        (SITE / "match_vision" / name).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(CODE / name, SITE / "match_vision" / name)
+    shutil.copy(WEB / "bridge.py", SITE / "match_vision")
     shutil.copy(MODEL, SITE)
     shutil.copy(next((ROOT / ".venv").rglob("ultralytics-*.dist-info/licenses/LICENSE")), SITE)  # AGPL-3.0
-    page = (CODE / "offside.html").read_text(encoding="utf8")
+    page = (CODE / "offside/offside.html").read_text(encoding="utf8")
     page = swap(page, '    <a class="button" href="/review">مراجعة المقاطع</a>\n', "")
     page = swap(page, "<title>خط التسلل</title>", f"""<title>{TITLE}</title>
 <meta name="description" content="{ABOUT}">
@@ -56,7 +57,7 @@ def build() -> None:
     page = swap(page, "</main>", FOOT.lstrip("\n"))
     page = swap(page, "<script>\n{\n", '<script src="engine.js"></script>\n<script>\n{\n')
     (SITE / "index.html").write_text(page, encoding="utf8", newline="\n")
-    program = [SITE / "worker.js", *sorted((SITE / "etv").iterdir())]
+    program = [SITE / "worker.js", *sorted((SITE / "match_vision").rglob("*.py"))]
     version = hashlib.sha256(b"".join(f.read_bytes().replace(b"\r\n", b"\n") for f in program)).hexdigest()[:12]
     (SITE / "version.txt").write_text(version)  # engine.js looks here for a newer program
     size = sum(f.stat().st_size for f in SITE.rglob("*") if f.is_file())

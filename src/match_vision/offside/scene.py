@@ -12,10 +12,10 @@ import cv2
 import numpy as np
 from pydantic import BaseModel
 
-from etv.camera import Camera, locate
-from etv.offside import leaning
-from etv.pitch import AREA, LENGTH, WIDTH, markings
-from etv.referee import Picture
+from match_vision.offside.camera import Camera, locate
+from match_vision.offside.marks import leaning
+from match_vision.offside.referee import Picture
+from match_vision.pitch import AREA, LENGTH, WIDTH, markings
 
 # When a found pitch is believed, set with tools/evaluate_camera.py. SHOWN: metres of pitch line in
 # view, because one corner alone fits many places (right ones had 39 or more, a wrong one 27).

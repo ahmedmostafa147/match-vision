@@ -1,4 +1,4 @@
-from etv.counter import LineCounter
+from match_vision.counting.counter import LineCounter
 
 
 def run(points, track_id=1):

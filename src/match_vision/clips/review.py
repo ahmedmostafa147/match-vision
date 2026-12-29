@@ -16,7 +16,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel
 from starlette.background import BackgroundTask
 
-from etv.matches import Clip, Match
+from match_vision.clips.matches import Clip, Match
 
 MATCHES = Path("runs/clips")
 MIN_S, MAX_S = 2, 180  # length of a clip

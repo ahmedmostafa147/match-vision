@@ -23,10 +23,11 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel
 
-from etv import config, review
-from etv.matches import Match
-from etv.panorama import Panorama
-from etv.pitch import AREA, LANDMARKS, LENGTH, WIDTH, markings
+from match_vision import config
+from match_vision.clips import review
+from match_vision.clips.matches import Match
+from match_vision.clips.panorama import Panorama
+from match_vision.pitch import AREA, LANDMARKS, LENGTH, WIDTH, markings
 
 ROOT = Path("data/matches")
 EXTENSIONS = {".mp4", ".mov", ".avi", ".mkv", ".webm"}

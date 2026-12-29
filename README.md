@@ -60,7 +60,7 @@ replaces PyTorch.
 
 ## Use
 ```bash
-.venv/Scripts/python -m uvicorn etv.api:app
+.venv/Scripts/python -m uvicorn match_vision.api:app
 ```
 | Page | |
 |---|---|
@@ -85,7 +85,7 @@ to change in a file of your own:
 .venv/Scripts/python tools/count_vehicles.py --source traffic.mp4 --config my.yaml --imgsz 960
 ```
 An option on the command line wins over the file, and a misspelled or impossible value stops the program.
-The server reads the file named in the variable `ETV_CONFIG`; the counting page still sends its own line.
+The server reads the file named in the variable `MATCH_VISION_CONFIG`; the counting page still sends its own line.
 The results above are for the usual values.
 
 ## Measure again
@@ -114,8 +114,9 @@ file. `count_vehicles.py` always writes the same into its `summary.json`.
 4. **Cut.** The virtual camera follows the players nearest to the goal, and zooms in on the far side.
 
 ## Code
-`src/etv` is the package, `tools` the commands, `tests` the tests, `web` the parts of the static
-offside page. [CLAUDE.md](CLAUDE.md) says what each module does; [CONTRIBUTING.md](CONTRIBUTING.md)
+`src/match_vision` is the package, with a folder for each program (`clips`, `offside`, `counting`) and
+`detection` for the detector they share. `tools` are the commands, `tests` the tests, `web` the parts of the
+static offside page. [CLAUDE.md](CLAUDE.md) says what each module does; [CONTRIBUTING.md](CONTRIBUTING.md)
 how to change something.
 
 ## Licence

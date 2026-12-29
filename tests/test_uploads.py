@@ -10,9 +10,10 @@ import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 
-from etv import api, matches, players, review, uploads
-from etv.panorama import Panorama
-from etv.pitch import LANDMARKS, markings
+from match_vision import api
+from match_vision.clips import matches, players, review, uploads
+from match_vision.clips.panorama import Panorama
+from match_vision.pitch import LANDMARKS, markings
 from test_panorama import panorama
 
 

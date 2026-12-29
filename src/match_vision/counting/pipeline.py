@@ -5,14 +5,11 @@ from dataclasses import dataclass, field
 
 import cv2
 import numpy as np
-import torch
-from ultralytics import YOLO
 
-from etv.config import USUAL, Counting
-from etv.counter import LineCounter
-from etv.reader import prefetch, read_frames
-
-VEHICLES = [1, 2, 3, 5, 7]  # COCO: bicycle, car, motorcycle, bus, truck
+from match_vision.config import USUAL, Counting
+from match_vision.counting.counter import LineCounter
+from match_vision.counting.reader import prefetch, read_frames
+from match_vision.detection import yolo
 
 
 @dataclass
@@ -50,18 +47,14 @@ def process(source: str, settings: Counting = USUAL.counting, threaded: bool = T
         h = round(src_h * w / src_w / 2) * 2
         start, end = (line[0] * w, line[1] * h), (line[2] * w, line[3] * h)
         counter = LineCounter(start, end)
-        model = YOLO(settings.model)  # a new model per video, so track IDs start fresh
+        model = yolo.load(settings.model)  # a new one per video, so track IDs start fresh
         frames = read_frames(cap, (w, h), fps)
         if threaded:
             frames = prefetch(frames)
         index, t0 = 0, time.perf_counter()
         for time_s, frame in frames:
             t1 = time.perf_counter()
-            # Frames arrive one at a time, so persist=True keeps the tracker's memory.
-            result = model.track(frame, persist=True, tracker="bytetrack.yaml",
-                                 classes=VEHICLES, conf=settings.conf, imgsz=settings.imgsz,
-                                 quantize=settings.precision if torch.cuda.is_available() else 32,
-                                 verbose=False)[0]
+            result = yolo.track(model, frame, settings.imgsz, settings.conf, settings.precision)
             t2 = time.perf_counter()
             events = []
             boxes = result.boxes

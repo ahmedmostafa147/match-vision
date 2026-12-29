@@ -1,7 +1,7 @@
 # Every setting, with its usual value. Copy the lines you want to change into a file of your own:
 #   python tools/count_vehicles.py --source traffic.mp4 --config my.yaml
 # An option on the command line, like --imgsz 960, wins over the file.
-# For the server, name the file in the variable ETV_CONFIG before it starts.
+# For the server, name the file in the variable MATCH_VISION_CONFIG before it starts.
 
 counting:                       # vehicles that cross a line
   model: models/yolo11n.pt

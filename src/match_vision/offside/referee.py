@@ -8,7 +8,7 @@ ball       behind the ball nobody is offside
 second     another person marks the same picture without seeing the first answer
 
 A side is named only when no check objects. There is no server and no model in this file: the local
-server (offside_api.py) and the public page, where it runs inside the browser, both use it.
+server (page.py) and the public page, where it runs inside the browser, both use it.
 """
 from dataclasses import dataclass
 
@@ -16,8 +16,8 @@ import cv2
 import numpy as np
 from pydantic import BaseModel
 
-from etv.offside import CLICK, Marks, Player, judge
-from etv.paint import snap
+from match_vision.offside.marks import CLICK, Marks, Player, judge
+from match_vision.offside.paint import snap
 
 PAINT = 0.5  # pixels, usual mistake of a line that was moved onto the paint
 ALIKE = 0.6  # correlation, 1 is the same: below it a player is not taken for the same one

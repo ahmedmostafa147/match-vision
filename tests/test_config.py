@@ -6,8 +6,10 @@ import pytest
 import yaml
 from fastapi.testclient import TestClient
 
-from etv import api, config, matches
-from etv.config import USUAL, Counting, Players, load, parse
+from match_vision import api, config
+from match_vision.clips import matches
+from match_vision.config import USUAL, Counting, Players, load, parse
+from match_vision.counting import page
 
 CONFIGS = Path(__file__).resolve().parents[1] / "configs"
 
@@ -86,18 +88,18 @@ def test_a_tool_can_take_some_settings_only(monkeypatch):
 
 def test_the_server_uses_the_file_but_the_line_of_the_page(tmp_path, monkeypatch):
     asked = []
-    monkeypatch.setenv("ETV_CONFIG", write(tmp_path, "counting: {imgsz: 960}"))
-    monkeypatch.setattr(api.pipeline, "process", lambda _, settings: asked.append(settings) or iter(()))
+    monkeypatch.setenv("MATCH_VISION_CONFIG", write(tmp_path, "counting: {imgsz: 960}"))
+    monkeypatch.setattr(page.pipeline, "process", lambda _, settings: asked.append(settings) or iter(()))
     config.current.cache_clear()
     try:
-        api.run(api.Job("a", "v.mp4"), tmp_path / "v.mp4", (0, .2, 1, .2))
+        page.run(page.Job("a", "v.mp4"), tmp_path / "v.mp4", (0, .2, 1, .2))
     finally:
         config.current.cache_clear()
     assert asked == [Counting(imgsz=960, line=(0, .2, 1, .2))]
 
 
 def test_a_mistake_in_the_file_stops_the_start_of_the_server(tmp_path, monkeypatch):
-    monkeypatch.setenv("ETV_CONFIG", write(tmp_path, "counting: {imgzs: 960}"))
+    monkeypatch.setenv("MATCH_VISION_CONFIG", write(tmp_path, "counting: {imgzs: 960}"))
     config.current.cache_clear()
     try:
         with pytest.raises(ValueError, match="imgzs"), TestClient(api.app, base_url="http://127.0.0.1"):

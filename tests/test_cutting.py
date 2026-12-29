@@ -4,8 +4,8 @@ import av
 import numpy as np
 import pytest
 
-from etv.attacks import Attack
-from etv.clips import camera_path, cut
+from match_vision.clips.attacks import Attack
+from match_vision.clips.cutting import camera_path, cut
 
 
 def crowd(*xs, y=400.0):

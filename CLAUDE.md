@@ -1,6 +1,6 @@
 # match-vision
 
-Three tools that share one package (`src/etv`): attack clips from a football match video, an offside
+Three tools that share one package (`src/match_vision`): attack clips from a football match video, an offside
 check from one picture, and vehicle counting. See `README.md` for what they do and how well.
 
 Never write a number that was not measured. State its conditions, and the command that gives it.
@@ -9,27 +9,29 @@ Never write a number that was not measured. State its conditions, and the comman
 ```
 .venv\Scripts\python -m pytest -q
 .venv\Scripts\ruff check                                          # both also run in CI
-.venv\Scripts\python -m uvicorn etv.api:app                       # http://127.0.0.1:8000/review /new /offside
+.venv\Scripts\python -m uvicorn match_vision.api:app              # http://127.0.0.1:8000/review /new /offside
 .venv\Scripts\python tools\count_vehicles.py --source data\raw\vehicles.mp4 --show
 .venv\Scripts\python tools\benchmark.py                          # add --no-thread to compare
 ```
 
 ## Code
-- Match clips: `players.py` (YOLO on the panorama, saved in `runs/`), `pitch.py` (the pitch itself: sizes, lines, the
-  two ways to count y; also for the offside check), `panorama.py` (pixels to metres),
-  `attacks.py` (when), `clips.py` (the virtual camera), `matches.py` (one match on disk),
-  `uploads.py` and `review.py` (the pages `new.html` and `review.html`), `soccertrack.py` (the data set)
-- Offside: `camera.py` (finds the pitch in a picture), `scene.py` (teams, last defender, one-tap answer),
-  `offside.py` (geometry of marks by hand), `paint.py` (moves a line onto the paint), `referee.py`
-  (checks and answer), `people.py` (YOLO without its library), `offside_api.py`, `offside.html`
-- Counting: `counter.py`, `reader.py`, `pipeline.py`, `evaluate.py`, `dashboard.html`
+- Shared: `pitch.py` (the pitch itself: sizes, lines, the two ways to count y), `detection/yolo.py` (the only place
+  that calls Ultralytics), `detection/onnx.py` (the same detector without the library, for the browser)
+- `clips/`: `panorama.py` (pixels to metres), `players.py` (players of a video, saved in `runs/`), `attacks.py` (when),
+  `cutting.py` (the virtual camera), `matches.py` (one match on disk), `uploads.py` and `review.py` (the pages
+  `new.html` and `review.html`), `soccertrack.py` (the data set)
+- `offside/`: `camera.py` (finds the pitch in a picture), `scene.py` (teams, last defender, one-tap answer),
+  `marks.py` (geometry of marks by hand), `paint.py` (moves a line onto the paint), `referee.py`
+  (checks and answer), `page.py`, `offside.html`
+- `counting/`: `counter.py`, `reader.py`, `pipeline.py`, `evaluate.py`, `page.py`, `dashboard.html`
+- The three programs do not import each other
 - Settings: `config.py` defines them once, with limits; `configs/*.yaml` change them. A new one also goes into
   `configs/default.yaml` (a test checks). Numbers fitted by measuring stay in the code
 - Measuring: `tools/evaluate_*.py` and `benchmark.py`; `tools/record.py` is their `--json`: the result with
   its settings, commit, versions and input files
 - Server: `api.py` starts everything; `guard.py` refuses other web sites
 - `web/` and `tools/build_site.py`: the offside page as static files, with Python in the browser.
-  These modules also run there, with OpenCV 4.11: pitch, offside, paint, referee, people, camera, scene
+  These modules also run there, with OpenCV 4.11: `pitch.py`, `detection/onnx.py`, all of `offside/` but `page.py`
 
 ## Environment
 - Python 3.12. `uv sync --extra cu128` makes `.venv` from `uv.lock`; `--extra cpu` without a GPU

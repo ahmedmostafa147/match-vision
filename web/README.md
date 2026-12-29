@@ -65,14 +65,14 @@ missed roughly 5 to 8 of about 250 players, counted by eye, mostly behind anothe
 is not a replacement for VAR.
 
 ## Files
-- `etv/pitch.py`: the sizes and lines of a pitch
-- `etv/camera.py`: finds the pitch and the camera
-- `etv/scene.py`: teams, last defender, and the answer after one tap
-- `etv/offside.py`: the geometry of the marks by hand
-- `etv/paint.py`: moves a line onto the paint
-- `etv/referee.py`: the checks and the final answer
-- `etv/people.py`: what goes into YOLO and what comes out
-- `etv/bridge.py`, `worker.js`, `engine.js`: Python and YOLO inside the browser
+- `match_vision/pitch.py`: the sizes and lines of a pitch
+- `match_vision/offside/camera.py`: finds the pitch and the camera
+- `match_vision/offside/scene.py`: teams, last defender, and the answer after one tap
+- `match_vision/offside/marks.py`: the geometry of the marks by hand
+- `match_vision/offside/paint.py`: moves a line onto the paint
+- `match_vision/offside/referee.py`: the checks and the final answer
+- `match_vision/detection/onnx.py`: what goes into YOLO and what comes out
+- `match_vision/bridge.py`, `worker.js`, `engine.js`: Python and YOLO inside the browser
 - `index.html`: the page
 
 Run it with any static file server that sends the headers in `vercel.json`.

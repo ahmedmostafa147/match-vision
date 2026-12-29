@@ -7,9 +7,10 @@ import numpy as np
 import pytest
 import torch
 
-from etv import pipeline
-from etv.config import Counting
-from etv.reader import read_frames
+from match_vision.config import Counting
+from match_vision.counting import pipeline
+from match_vision.counting.reader import read_frames
+from match_vision.detection import yolo
 
 
 def film(path, times: list[float]) -> str:
@@ -43,7 +44,7 @@ class Model:
 
 @pytest.fixture(autouse=True)
 def no_weights(monkeypatch):
-    monkeypatch.setattr(pipeline, "YOLO", Model)
+    monkeypatch.setattr(yolo, "load", Model)
 
 
 @pytest.mark.parametrize("threaded", [True, False])

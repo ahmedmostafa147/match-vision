@@ -1,8 +1,6 @@
 """The offside page and its API on this computer. The checks themselves are in referee.py."""
-import threading
 import uuid
 from collections import OrderedDict
-from functools import cache
 from pathlib import Path
 
 import cv2
@@ -12,30 +10,16 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
-from etv.paint import find_line
-from etv.referee import Case, Picture, decide
-from etv.scene import Question, answer, report, scene_of
+from match_vision.detection.yolo import people_in_picture
+from match_vision.offside.paint import find_line
+from match_vision.offside.referee import Case, Picture, decide
+from match_vision.offside.scene import Question, answer, report, scene_of
 
 KEEP = 12  # pictures in memory
 MAX_BYTES = 40 * 1024 * 1024
 
 router = APIRouter()
-yolo_lock = threading.Lock()
 pictures: OrderedDict[str, Picture] = OrderedDict()
-
-
-@cache
-def yolo():
-    from ultralytics import YOLO
-    return YOLO("models/yolo11n.pt")
-
-
-def find_people(image: np.ndarray) -> np.ndarray:
-    """On the CPU, so that it also works while the graphics card is busy with a match."""
-    with yolo_lock:
-        found = yolo().predict(image, imgsz=1920, conf=0.15, classes=[0], device="cpu",
-                               max_det=100, verbose=False)[0]
-    return found.boxes.xyxy.cpu().numpy().astype(float)
 
 
 @router.get("/offside", include_in_schema=False)
@@ -54,7 +38,7 @@ async def add_picture(request: Request, people: bool = True) -> dict:
     image = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_COLOR) if data else None
     if image is None:
         raise HTTPException(422, "الملف ده مش صورة")
-    boxes = await run_in_threadpool(find_people, image) if people else np.zeros((0, 4))
+    boxes = await run_in_threadpool(people_in_picture, image) if people else np.zeros((0, 4))
     key = uuid.uuid4().hex
     pictures[key] = Picture(image, boxes)
     while len(pictures) > KEEP:

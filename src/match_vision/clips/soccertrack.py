@@ -6,7 +6,7 @@ from pathlib import Path
 
 import numpy as np
 
-from etv.pitch import LENGTH, WIDTH
+from match_vision.pitch import LENGTH, WIDTH
 
 FPS = 25
 KEY_EVENTS = {"SHOT", "GOAL", "CROSS"}

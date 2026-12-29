@@ -12,8 +12,8 @@ from pathlib import Path
 
 import numpy as np
 
-from etv.attacks import Attack, find_attacks, score
-from etv.soccertrack import Half, load_match
+from match_vision.clips.attacks import Attack, find_attacks, score
+from match_vision.clips.soccertrack import Half, load_match
 from record import add_json, save
 
 MAX_SHARE = 1 / 3  # clips may not fill more than a third of the match

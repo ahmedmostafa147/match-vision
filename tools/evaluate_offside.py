@@ -17,11 +17,11 @@ import cv2
 import numpy as np
 from scipy.optimize import least_squares
 
-from etv import referee
-from etv.offside import Line, Marks, Player, judge
-from etv.offside_api import find_people
-from etv.paint import find_line
-from etv.pitch import AREA, AREA_HALF, LENGTH, SIX, SIX_HALF, SPOT, WIDTH
+from match_vision.detection.yolo import people_in_picture as find_people
+from match_vision.offside import referee
+from match_vision.offside.marks import Line, Marks, Player, judge
+from match_vision.offside.paint import find_line
+from match_vision.pitch import AREA, AREA_HALF, LENGTH, SIX, SIX_HALF, SPOT, WIDTH
 from record import add_json, save
 
 ROOT = Path("data/raw/soccertrack_v2")

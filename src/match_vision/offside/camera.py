@@ -15,7 +15,7 @@ from dataclasses import dataclass
 import cv2
 import numpy as np
 
-from etv.pitch import AREA, AREA_HALF, LENGTH, SIX, SIX_HALF, WIDTH, markings
+from match_vision.pitch import AREA, AREA_HALF, LENGTH, SIX, SIX_HALF, WIDTH, markings
 
 WIDE = 1080  # the picture is worked on at this width; pixels below are pixels of it
 EDGE, CELLS = 40, 4  # metres around the pitch in the distance map, and its cells per metre

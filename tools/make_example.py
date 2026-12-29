@@ -13,10 +13,10 @@ import numpy as np
 from scipy.optimize import least_squares
 
 import evaluate_offside as e
-from etv import camera, referee, scene
-from etv.offside import Marks
-from etv.offside_api import find_people
-from etv.pitch import AREA, turn_y
+from match_vision.detection.yolo import people_in_picture as find_people
+from match_vision.offside import camera, referee, scene
+from match_vision.offside.marks import Marks
+from match_vision.pitch import AREA, turn_y
 
 SECOND, OUT = 1856.0, Path("web/example")
 W, H = 1280, 600

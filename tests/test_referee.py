@@ -2,10 +2,10 @@ import cv2
 import numpy as np
 import pytest
 
-from etv import referee
-from etv.offside import Marks, Player
-from etv.paint import find_line, snap
-from test_offside import camera, marks
+from match_vision.offside import referee
+from match_vision.offside.marks import Marks, Player
+from match_vision.offside.paint import find_line, snap
+from test_marks import camera, marks
 
 
 def draw(lines=(0, 5.5, 16.5), wide=0.12):

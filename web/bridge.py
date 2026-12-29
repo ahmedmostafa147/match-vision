@@ -1,4 +1,4 @@
-"""Between the browser (worker.js) and the checks: the part that offside_api.py plays on a server."""
+"""Between the browser (worker.js) and the checks: the part that offside/page.py plays on a server."""
 import json
 from collections import OrderedDict
 
@@ -6,10 +6,10 @@ import cv2
 import numpy as np
 from pydantic import ValidationError
 
-from etv import people
-from etv.paint import find_line
-from etv.referee import Case, Picture, decide
-from etv.scene import Question, answer, report, scene_of
+from match_vision.detection import onnx
+from match_vision.offside.paint import find_line
+from match_vision.offside.referee import Case, Picture, decide
+from match_vision.offside.scene import Question, answer, report, scene_of
 
 KEEP = 6  # pictures in memory; a phone has little of it
 pictures: OrderedDict[str, Picture] = OrderedDict()
@@ -24,13 +24,13 @@ def add(key: str, pixels, width: int, height: int) -> None:
 
 
 def network_input(key: str) -> np.ndarray:
-    tensor, *inputs[key] = people.prepare(pictures[key].image)
+    tensor, *inputs[key] = onnx.prepare(pictures[key].image)
     return tensor
 
 
 def network_output(key: str, output, rows: int, columns: int) -> None:
     found = np.asarray(output.to_py(), np.float32).reshape(1, rows, columns)
-    pictures[key].people = people.boxes(found, *inputs.pop(key), pictures[key].image.shape)
+    pictures[key].people = onnx.boxes(found, *inputs.pop(key), pictures[key].image.shape)
 
 
 def judge(text: str) -> str:

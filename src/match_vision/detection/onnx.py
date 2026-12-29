@@ -1,13 +1,14 @@
 """YOLO without its library: what goes into the exported network, and what comes out of it.
 
 The public page runs the network inside the browser (ONNX), where Ultralytics does not exist.
-These are the same two steps that library does around the network.
+These are the same two steps that library does around the network, and yolo.py looks with the same settings.
 """
 import cv2
 import numpy as np
 
 SIDE = 1920  # far players are only about 60 pixels tall, so the picture is not made smaller
 SURE = 0.15  # low, because a person who is missed is worse than one box too many
+MOST = 100  # people in one picture
 SAME = 0.5  # boxes that overlap more than this are one person; the same as the library
 
 
@@ -33,6 +34,6 @@ def boxes(output: np.ndarray, scale: float, border: tuple[int, int], shape: tupl
         return np.zeros((0, 4))
     x, y, w, h, person = (v[keep].astype(float) for v in (x, y, w, h, person))
     chosen = cv2.dnn.NMSBoxes(np.stack([x - w / 2, y - h / 2, w, h], 1).tolist(), person.tolist(), SURE, SAME)
-    found = np.stack([x - w / 2, y - h / 2, x + w / 2, y + h / 2], 1)[np.ravel(chosen).astype(int)][:100]
+    found = np.stack([x - w / 2, y - h / 2, x + w / 2, y + h / 2], 1)[np.ravel(chosen).astype(int)][:MOST]
     found = (found - [*border, *border]) / scale
     return found.clip(0, [shape[1], shape[0]] * 2)

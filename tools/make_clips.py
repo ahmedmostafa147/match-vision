@@ -10,8 +10,8 @@ import sys
 import time
 from pathlib import Path
 
-from etv import config, log
-from etv.matches import Match
+from match_vision import config, log
+from match_vision.clips.matches import Match
 
 
 def main() -> None:
