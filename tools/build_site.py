@@ -21,6 +21,7 @@ FOOT = """
   <footer class="soft" style="margin-top:32px;padding-top:16px;border-top:1px solid var(--line)">
     <p>كل الحساب بيحصل على جهازك: صورتك ما بتتبعتش لأي سيرفر.</p>
     <p>اللاعيبة بيلاقيهم YOLO11 من Ultralytics (AGPL-3.0). اللقطة الجاهزة من SoccerTrack v2 (CC BY 4.0).</p>
+    <p><a href="https://github.com/ahmedmostafa147/match-vision">الكود كله مفتوح (AGPL-3.0)</a></p>
   </footer>
 </main>"""
 

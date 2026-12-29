@@ -2,6 +2,9 @@
 name = "etv"
 version = "0.1.0"
 description = "Attack clips and offside checks from football video, and vehicle counting"
+readme = "README.md"
+license = "AGPL-3.0-only"
+license-files = ["LICENSE"]
 requires-python = ">=3.12"
 # The oldest versions here are the ones it was tested with; uv.lock holds the exact ones.
 dependencies = [
@@ -52,6 +55,7 @@ explicit = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["tools"]
 
 [tool.ruff]
 line-length = 120

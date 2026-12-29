@@ -19,3 +19,10 @@ data/matches/
 
 # built by tools/build_site.py
 site/
+
+# personal notes, kept on this computer only
+CLAUDE.local.md
+/NEXT.md
+/PLAN.md
+/logs/
+/exercises/

@@ -20,10 +20,10 @@ There is no server, and no picture leaves the visitor's device.
 
 ### Measured
 70 pictures made from one match (118575 of SoccerTrack v2) that were not used for any setting, 40 of them
-turned to the usual places of TV cameras. The page accepted 45 and said "pitch not found" for 25. All of
-the accepted ones were in the right place on the pitch. The mistake in the gap between two places was 14 to
-17 cm in the middle case. The stated margin held for 97% of the pairs from TV places and 92% from the
-low camera of the match; in the worst single picture for only 19%, so look at the drawn lines.
+turned to the usual places of TV cameras. The page accepted 52 and said "pitch not found" for 18. All of
+the accepted ones were in the right place on the pitch. The mistake in the gap between two places was 11 to
+12 cm in the middle case. The stated margin held for 100% of the pairs from TV places and 99% from the
+low camera of the match; in the worst single picture for only 68%, so look at the drawn lines.
 Real TV footage: one shot, right against a camera fitted by hand. Teams: checked by eye on five pictures.
 
 ## Marking by hand
@@ -53,8 +53,8 @@ spots compared are computed, not real players.
 | 2 m | 43 | 0 | 17 |
 | 3 m | 59 | 0 | 1 |
 
-The margin is about 1.15 m because that camera is far away. With a simulated camera in front of the
-penalty area it is about 17 cm; this has not been measured on real TV footage yet.
+The margin is about 1.15 m because that camera is far away, and the true gap was inside it in 56 of 60
+tries. It has not been measured on real TV footage yet.
 
 One tap found the whole line, within 20 cm at both ends, in 60 of 60 tries for the penalty area, 51 of
 60 for the 6-yard line and 45 of 60 for the goal line (same match, taps wrong by about 3 pixels). Most of the

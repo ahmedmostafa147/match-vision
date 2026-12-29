@@ -1,43 +1,110 @@
-# Egyptian Traffic Vision (ETV)
+# match-vision
 
-Real-time traffic analytics for Egyptian streets: detection, multi-object tracking,
-counting, speed estimation and alerts, running at 25+ FPS on a GTX 1650.
+Football video analysis that says how often it is wrong. Three tools share one Python package:
 
-> Work in progress. See [PLAN.md](PLAN.md) for the roadmap.
+- **Attack clips.** Give it the video of a whole match from a fixed panoramic camera. It finds the
+  attacks and cuts each one into a clip, with a virtual camera that follows the play. A review page
+  keeps, drops and trims the clips.
+- **Offside from one picture.** Tap the attacker. It finds the pitch, the two teams and the last
+  defender, and answers *offside*, *not offside*, or *too close to call*, with the margin of error.
+  It also runs inside the browser, without a server: <https://offside-line.vercel.app>
+- **Vehicle counting.** Counts vehicles that cross a line in a traffic video, with a live dashboard.
 
-## Setup
+The pages for football are in Arabic.
+
+![An attack followed by the virtual camera](docs/clip.gif)
+
+*An attack that was found and cut from the panorama. Colours are reduced for the GIF.*
+
+![The offside check](web/example/card.jpg)
+
+*The offside check: the line of the last defender and the line of the attacker.*
+
+Pictures: SoccerTrack v2, Scott et al., CC BY 4.0, cropped and drawn on.
+
+## Results
+Nothing was trained: the detector is YOLO11n as published ([model card](docs/model.md)). Every number
+below comes from the command next to it, on the data described in [docs/data.md](docs/data.md).
+
+| What | Result | Conditions | `python tools/...` |
+|---|---|---|---|
+| Players found within 3 m of their true place | 89.2% of 316,140 | 14,370 images, one half (118575) | `evaluate_video.py --video ...` |
+| Shots, goals and crosses inside the clips | 26 of 31; 27% by chance | the same half; the rule was tuned on it | the same |
+| The same with 5 s or more of build-up | 24 of 31 | the same; 13.2 of 47.9 minutes to watch | the same |
+| Attack rule on a match not used for tuning | 72 of 73; 45% by chance | 117093, **true positions, not video**, fixed limits | `evaluate_attacks.py` |
+| Pitch found by itself in one picture | 52 of 70, none over 5 m off | views cut from one match, 40 of them moved to TV places | `evaluate_camera.py tv 40 13` and `here 30 13` |
+| Mistake in the offside gap in those 52 | 0.11 to 0.12 m, median | places on the ground, not parts of the body | the same |
+| Vehicles counted | 117 of 142 at imgsz 640; 135 at 960 | one 20 s clip; 960 was chosen on it | `evaluate_count.py` |
+
+*By chance* means the same clips at random times.
+
+### What these numbers do not say
+- Almost everything is from **one match and one camera**. The video part has not been measured on a
+  second match. It is sensitive: moving the crop of the picture by 3 rows changed 26 of 31 to 28.
+- Only 20 of the 84 times that the ball was in the last third for 2 seconds or more are found. It is
+  made for the ones that end in a shot or a cross.
+- The offside check was not compared with decisions of referees or VAR. One camera does not replace VAR.
+- The reference count of the vehicles was made by an AI assistant from the frames, and nobody has
+  checked it yet. The six wrong classes at 640 are all between car, bus and truck.
+
+More on the offside check, and where it fails: [web/README.md](web/README.md).
+
+## Install
+Needs [uv](https://docs.astral.sh/uv/) and Python 3.12. Developed on Windows with a GTX 1650 (4 GB).
 ```bash
-uv sync --extra cu128    # NVIDIA GPU; without one: uv sync --extra cpu
+uv sync --extra cu128          # NVIDIA GPU; without one: uv sync --extra cpu
+.venv/Scripts/python tools/download.py    # the detector, 5.6 MB
 ```
-This makes `.venv` with the exact versions of `uv.lock`. Use `.venv/Scripts/python` (Linux:
-`.venv/bin/python`) as below: a plain `uv run` leaves the extra out and replaces PyTorch.
+On Linux and macOS write `.venv/bin/python`. Do not use a plain `uv run`: it leaves the extra out and
+replaces PyTorch.
 
-Checks, the same as on GitHub:
+## Use
 ```bash
-.venv/Scripts/ruff check
-.venv/Scripts/python -m pytest -q
+.venv/Scripts/python -m uvicorn etv.api:app
 ```
+| Page | |
+|---|---|
+| <http://127.0.0.1:8000/new> | upload a match, mark the pitch on one picture, get the clips |
+| <http://127.0.0.1:8000/review> | keep, drop and trim the clips, and download them |
+| <http://127.0.0.1:8000/offside> | offside from a picture or a video |
+| <http://127.0.0.1:8000/> | vehicle counting |
 
-## Quick demo
+The server has no login. It answers only to this computer; do not put it on the internet.
+
+Without the server:
 ```bash
-.venv/Scripts/python tools/demo_track.py --source 0          # webcam
-.venv/Scripts/python tools/demo_track.py --source video.mp4  # video file
+.venv/Scripts/python tools/make_clips.py --video match.mp4 --keypoints keypoints.json
+.venv/Scripts/python tools/count_vehicles.py --source traffic.mp4 --show
 ```
+The first writes to `runs/clips/`, the second `annotated.mp4`, `events.csv` and `summary.json` to `runs/count/`.
 
-## Vehicle counting
+## Measure again
+Get the data first: [docs/data.md](docs/data.md).
 ```bash
-.venv/Scripts/python tools/count_vehicles.py --source data/raw/vehicles.mp4 --show
-.venv/Scripts/python -m pytest
+.venv/Scripts/python tools/evaluate_video.py --video data/raw/soccertrack_v2/videos/118575/118575_panorama_1st_half.mp4
+.venv/Scripts/python tools/evaluate_attacks.py --tune 118575 --test 117093
+.venv/Scripts/python tools/evaluate_camera.py tv 40 13
+.venv/Scripts/python tools/evaluate_camera.py here 30 13
+.venv/Scripts/python tools/count_vehicles.py --source data/raw/city.mp4 --line 0 0.65 1 0.65 --imgsz 640 --out runs/city
+.venv/Scripts/python tools/evaluate_count.py --truth eval/city_truth.csv --pred runs/city/events.csv --until 19.6 --tolerance 0.3
 ```
-Outputs `annotated.mp4`, `events.csv` and `summary.json` in `runs/count/`.
+The first run on the video took 18 minutes on a GTX 1650 that was also busy with other programs; the detections are then kept in `runs/`.
 
-## Dashboard and API
-```bash
-.venv/Scripts/python -m uvicorn etv.api:app --app-dir src
-```
-Open http://127.0.0.1:8000 for the dashboard, or `/docs` for the API reference.
+## How the clips are found
+1. **Detect.** YOLO11n on 5 images per second, 4096 pixels wide: far players are small.
+2. **Place.** The pixels of the feet become metres. A panorama bends straight lines, so the bend is
+   fitted together with a homography, on marked points of the pitch.
+3. **Decide.** The signal is the average place of all players along the pitch. The 14% of the match in
+   which it is nearest to a goal are attacks. A second, lower limit ends an attack, so that one attack
+   is not cut into pieces.
+4. **Cut.** The virtual camera follows the players nearest to the goal, and zooms in on the far side.
 
-![Dashboard](docs/dashboard.png)
+## Code
+`src/etv` is the package, `tools` the commands, `tests` the tests, `web` the parts of the static
+offside page. [CLAUDE.md](CLAUDE.md) says what each module does; [CONTRIBUTING.md](CONTRIBUTING.md)
+how to change something.
 
-Runs locally with no login, so do not expose it to the internet. Results are kept in memory
-and are lost when the server restarts.
+## Licence
+[AGPL-3.0](LICENSE), as the detector is [Ultralytics YOLO11](https://github.com/ultralytics/ultralytics),
+also AGPL-3.0. The match data is SoccerTrack v2 (CC BY 4.0) and is not part of this repository, except for
+the pictures above and in `web/example`.

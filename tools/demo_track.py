@@ -1,4 +1,4 @@
-"""ETV-03: first real-time detection + tracking demo.
+"""First real-time detection + tracking demo.
 
 Usage:
     python tools/demo_track.py --source 0            # webcam
@@ -47,7 +47,7 @@ def main() -> None:
         cv2.putText(frame, f"FPS: {fps:.1f}  tracks: {n}", (10, 30),
                     cv2.FONT_HERSHEY_SIMPLEX, 0.9, (0, 255, 0), 2)
 
-        cv2.imshow("ETV demo", frame)
+        cv2.imshow("Demo", frame)
         if cv2.waitKey(1) & 0xFF == ord("q"):
             break
     cv2.destroyAllWindows()

@@ -1,4 +1,4 @@
-"""ETV teaching tool: show raw YOLO output before it's drawn.
+"""Show raw YOLO output before it's drawn.
 
 Usage:
     python tools/inspect_detections.py --source models/bus.jpg

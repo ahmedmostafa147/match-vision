@@ -1,0 +1,36 @@
+# match-vision
+
+Three tools that share one package (`src/etv`): attack clips from a football match video, an offside
+check from one picture, and vehicle counting. See `README.md` for what they do and how well.
+
+Never write a number that was not measured. State its conditions, and the command that gives it.
+
+## Commands
+```
+.venv\Scripts\python -m pytest -q
+.venv\Scripts\ruff check                                          # both also run in CI
+.venv\Scripts\python -m uvicorn etv.api:app                       # http://127.0.0.1:8000/review /new /offside
+.venv\Scripts\python tools\count_vehicles.py --source data\raw\vehicles.mp4 --show
+.venv\Scripts\python tools\benchmark.py                          # add --no-thread to compare
+```
+
+## Code
+- Match clips: `players.py` (YOLO on the panorama, saved in `runs/`), `pitch.py` (pixels to metres),
+  `attacks.py` (when), `clips.py` (the virtual camera), `matches.py` (one match on disk),
+  `uploads.py` and `review.py` (the pages `new.html` and `review.html`), `soccertrack.py` (the data set)
+- Offside: `camera.py` (finds the pitch in a picture), `scene.py` (teams, last defender, one-tap answer),
+  `offside.py` (geometry of marks by hand), `paint.py` (moves a line onto the paint), `referee.py`
+  (checks and answer), `people.py` (YOLO without its library), `offside_api.py`, `offside.html`
+- Counting: `counter.py`, `reader.py`, `pipeline.py`, `evaluate.py`, `dashboard.html`
+- Server: `api.py` starts everything; `guard.py` refuses other web sites
+- `web/` and `tools/build_site.py`: the offside page as static files, with Python in the browser.
+  These modules also run there, with OpenCV 4.11: offside, paint, referee, people, camera, scene
+
+## Environment
+- Python 3.12. `uv sync --extra cu128` makes `.venv` from `uv.lock`; `--extra cpu` without a GPU
+- New package: add it to `pyproject.toml`, then `uv lock`, then the same `uv sync`
+- Never a plain `uv run` or `uv sync` here: without the extra they replace PyTorch
+- Ultralytics: use `quantize=16`; `half=True` is deprecated and prints a warning every frame.
+  At imgsz 4096 FP16 gave NaN boxes on a GTX 1650, so `players.py` uses FP32
+- `data/`, `models/` and `runs/` are git-ignored; `docs/data.md` says how to get them
+- Expected count on `vehicles.mp4` with the default line: in = 5 car + 2 truck, out = 3 car

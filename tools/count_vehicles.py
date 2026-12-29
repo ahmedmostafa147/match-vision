@@ -48,7 +48,7 @@ def main() -> None:
                                      cv2.VideoWriter_fourcc(*"mp4v"), fr.video_fps, (w, h))
         writer.write(fr.image)
         if args.show:
-            cv2.imshow("ETV counter (q to quit)", fr.image)
+            cv2.imshow("Vehicle counter (q to quit)", fr.image)
             if cv2.waitKey(1) & 0xFF == ord("q"):
                 break
         if frames == args.max_frames:

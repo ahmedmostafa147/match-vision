@@ -28,7 +28,7 @@ EXTENSIONS = {".mp4", ".mov", ".avi", ".mkv", ".webm"}
 MAX_BYTES = 500 * 1024 * 1024
 MAX_JOBS = 20  # finished jobs kept in memory
 
-app = FastAPI(title="Egyptian Traffic Vision")
+app = FastAPI(title="match-vision")
 app.add_middleware(SameOrigin)
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=HOSTS)
 app.include_router(review.router)
