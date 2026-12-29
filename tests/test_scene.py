@@ -75,7 +75,7 @@ def test_no_pitch_no_answer():
 def test_over_http(monkeypatch):
     image, boxes = shot()
     monkeypatch.setattr(offside_api, "find_people", lambda _: boxes)
-    client = TestClient(api.app)
+    client = TestClient(api.app, "http://127.0.0.1")
     key = client.post("/api/offside/picture", content=cv2.imencode(".png", image)[1].tobytes()).json()["id"]
     found = client.post("/api/offside/scene", json={"picture": key}).json()
     assert found["sure"] and found["lines"] and len(found["people"]) == len(STAND)

@@ -21,7 +21,7 @@ def client(tmp_path, monkeypatch):
     for c in clips:
         (folder / c.file).write_bytes(b"clip %d" % c.id)
     Match(folder, tmp_path / "v.mp4", tmp_path / "k.json", 1000, clips).save()
-    return TestClient(api.app)
+    return TestClient(api.app, "http://127.0.0.1")
 
 
 def fake_cut(self, clip, start, end):

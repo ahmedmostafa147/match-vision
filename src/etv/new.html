@@ -136,7 +136,7 @@ const svg = (tag, at) => { const e = document.createElementNS("http://www.w3.org
 const minutes = s => s < 60 ? "أقل من دقيقة" : s < 90 ? "حوالي دقيقة" : s < 150 ? "حوالي دقيقتين" : `حوالي ${Math.round(s / 60)} ${Math.round(s / 60) <= 10 ? "دقايق" : "دقيقة"}`;
 const dots = n => n === 1 ? "نقطة واحدة" : n === 2 ? "نقطتين" : `${n} ${n <= 10 ? "نقط" : "نقطة"}`;
 const size = b => b > 1e9 ? `${(b / 1e9).toFixed(1)} جيجا` : `${Math.round(b / 1e6)} ميجا`;
-let marks, least, match, points = {}, fit = {}, on, skipped = new Set(), shot = 0, saving = 0, timer;
+let marks, least, match, points = {}, fit = {}, on, skipped = new Set(), shot = 0, saving = 0, starting = false, timer;
 
 async function call(url, options) {
   let r;
@@ -237,7 +237,7 @@ function draw() {
     : bad ? `النقط مش راكبة على بعض. راجع: ${bad.name}.`
     : fit.ready ? `علّمت ${dots(n)}. بص على الخطوط الصفرا: لو راكبة على خطوط الملعب، ابدأ. فرق بسيط عند الخط القريب عادي.`
     : `علّمت ${dots(n)}. بيتحسب.`;
-  $("start").disabled = !fit.ready || n < least;
+  $("start").disabled = starting || !fit.ready || n < least;
 }
 function where(e) {
   const r = $("img").getBoundingClientRect();
@@ -294,7 +294,12 @@ $("skip").onclick = () => { skipped.add(key(on)); next(); draw(); };
 $("clear").onclick = () => { delete points[key(on)]; fit = {}; keep(); };
 $("other").onclick = () => { shot++; picture(); };
 $("img").onerror = () => fail(Error("اللقطة دي مافتحتش. جرّب لقطة تانية."));
-$("start").onclick = guard(async () => { clearTimeout(timer); await save(); if (!fit.ready) return; await call(`/api/uploads/${match.id}/start`, { method: "POST" }); await open(match.id); });
+$("start").onclick = guard(async () => {
+  if (starting) return;
+  starting = true; clearTimeout(timer);
+  try { await save(); if (!fit.ready) return; await call(`/api/uploads/${match.id}/start`, { method: "POST" }); await open(match.id); }
+  finally { starting = false; draw(); }
+});
 $("del").onclick = guard(async () => {
   if (!confirm(`تمسح "${match.title}" والفيديو بتاعه من البرنامج؟ الملف الأصلي عندك مش هيتأثر.`)) return;
   clearTimeout(timer); await call(`/api/uploads/${match.id}`, { method: "DELETE" }); await home();

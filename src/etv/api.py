@@ -17,8 +17,10 @@ from pathlib import Path
 import cv2
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse, Response, StreamingResponse
+from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from etv import offside_api, pipeline, review, uploads
+from etv.guard import HOSTS, SameOrigin
 from etv.players import gpu
 
 UPLOADS = Path("data/uploads")
@@ -27,6 +29,8 @@ MAX_BYTES = 500 * 1024 * 1024
 MAX_JOBS = 20  # finished jobs kept in memory
 
 app = FastAPI(title="Egyptian Traffic Vision")
+app.add_middleware(SameOrigin)
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=HOSTS)
 app.include_router(review.router)
 app.include_router(uploads.router)
 app.include_router(offside_api.router)

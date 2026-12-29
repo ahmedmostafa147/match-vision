@@ -1,4 +1,5 @@
 """Find the players of a panoramic match video: where in the image, and where on the pitch."""
+import hashlib
 import json
 import os
 import threading
@@ -12,6 +13,8 @@ from etv.pitch import Pitch
 
 HZ = 5  # images looked at per second
 ROWS = (80, 740)  # the part of a SoccerTrack panorama that holds the pitch
+LEAST = 0.1  # confidence; on_pitch() chooses again, so this only has to be low enough
+PIECE = 1024 ** 2
 gpu = threading.Lock()  # a 4 GB card handles one video at a time
 Progress = Callable[[int, int], None]  # images done, images in the video
 
@@ -41,7 +44,7 @@ def detect(video: Path, model: str = "models/yolo11n.pt", imgsz: int = 4096,
                     continue
                 last = n
                 # FP32 on purpose: FP16 gave NaN boxes at 4096 on a GTX 1650, and was slower.
-                boxes = yolo.predict(capture.retrieve()[1][slice(*rows)], imgsz=imgsz, conf=0.1,
+                boxes = yolo.predict(capture.retrieve()[1][slice(*rows)], imgsz=imgsz, conf=LEAST,
                                      classes=[0], quantize=32, max_det=300, verbose=False)[0].boxes
                 b = boxes.xyxy.cpu().numpy()
                 found.append(np.c_[np.full(len(b), n), (b[:, 0] + b[:, 2]) / 2,
@@ -52,14 +55,38 @@ def detect(video: Path, model: str = "models/yolo11n.pt", imgsz: int = 4096,
     return np.concatenate([[[last + 1, 0, 0, -1]], *found])  # first row: how many images
 
 
+def fingerprint(path: Path) -> str:
+    """Tells files apart by what is in them, so a video may be moved or renamed.
+
+    A half of a match is 3.5 GB, so only its size and a piece of its start, middle and end are read.
+    """
+    size = Path(path).stat().st_size
+    seen = hashlib.sha256(str(size).encode())
+    with open(path, "rb") as f:
+        for at in (0, (size - PIECE) // 2, size - PIECE):
+            f.seek(max(0, at))
+            seen.update(f.read(PIECE))
+    return seen.hexdigest()
+
+
 def detect_once(video: Path, model: str = "models/yolo11n.pt", imgsz: int = 4096,
                 rows: tuple[int, int] = ROWS, progress: Progress = print_progress) -> np.ndarray:
-    """detect(), saved in runs/ so that only the first call for a video is slow."""
-    saved = Path("runs") / f"players_{Path(video).stem}_{Path(model).stem}_{imgsz}.npy"
+    """detect(), saved in runs/ so that only the first call for a video is slow.
+
+    The file is named after everything that changes the result, so it is never used for another
+    video, model or setting. What it was made with is written beside it.
+    """
+    made_with = {"video": fingerprint(video), "imgsz": imgsz, "rows": list(rows), "hz": HZ, "conf": LEAST,
+                 # Ultralytics downloads its own models, so the file may not be here yet.
+                 "model": fingerprint(model) if Path(model).is_file() else str(model)}
+    key = hashlib.sha256(json.dumps(made_with, sort_keys=True).encode()).hexdigest()[:16]
+    saved = Path("runs") / f"players_{key}.npy"
     if not saved.exists():
         saved.parent.mkdir(exist_ok=True)
         part = saved.with_suffix(".part.npy")
         np.save(part, detect(video, model, imgsz, rows, progress))
+        saved.with_suffix(".json").write_text(
+            json.dumps({"name": Path(video).name} | made_with, ensure_ascii=False, indent=1), encoding="utf8")
         os.replace(part, saved)
     return np.load(saved)
 

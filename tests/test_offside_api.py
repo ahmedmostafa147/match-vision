@@ -16,7 +16,7 @@ def grass():
 @pytest.fixture
 def client(monkeypatch):
     monkeypatch.setattr(offside_api, "find_people", lambda image: np.array([KEEPER, DEFENDER, ATTACKER]))
-    return TestClient(api.app)
+    return TestClient(api.app, "http://127.0.0.1")
 
 
 def test_over_http(client, grass):

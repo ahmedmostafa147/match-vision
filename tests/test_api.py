@@ -12,7 +12,7 @@ from etv.pipeline import Event, FrameResult
 def client(tmp_path, monkeypatch):
     monkeypatch.setattr(api, "UPLOADS", tmp_path)
     api.jobs.clear()
-    return TestClient(api.app)
+    return TestClient(api.app, "http://127.0.0.1")
 
 
 def fake(source, line):
@@ -67,3 +67,24 @@ def test_unknown_job(client):
 
 def test_dashboard_loads(client):
     assert client.get("/").status_code == 200
+
+
+def test_answers_only_to_its_own_address(client):
+    assert client.get("/", headers={"host": "localhost:8000"}).status_code == 200
+    # Another site can point its own name at 127.0.0.1 and would then read everything here.
+    assert client.get("/", headers={"host": "evil.example"}).status_code == 400
+
+
+@pytest.mark.parametrize("origin", ["https://evil.example", "null", "http://127.0.0.1:3000"])
+def test_other_sites_cannot_change_anything(client, origin):
+    send = {"files": {"file": ("a.mp4", b"x")}, "headers": {"origin": origin}}
+    assert client.post("/api/jobs", **send).status_code == 403
+    assert not api.jobs
+    assert client.get("/", headers={"origin": origin}).status_code == 200
+
+
+def test_its_own_pages_can(client, monkeypatch):
+    monkeypatch.setattr(api.pipeline, "process", fake)
+    r = client.post("/api/jobs", files={"file": ("a.mp4", b"x")}, headers={"origin": "http://127.0.0.1"})
+    assert r.status_code == 201
+    wait(client, r.json()["id"])

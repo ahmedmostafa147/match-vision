@@ -1,5 +1,8 @@
 import json
+import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
+from types import SimpleNamespace
 
 import av
 import numpy as np
@@ -17,7 +20,7 @@ def client(tmp_path, monkeypatch):
     monkeypatch.setattr(review, "MATCHES", tmp_path / "clips")
     uploads.jobs.clear()
     matches.players.cache_clear()
-    return TestClient(api.app)
+    return TestClient(api.app, "http://127.0.0.1")
 
 
 @pytest.fixture(scope="module")
@@ -121,6 +124,21 @@ def test_refuses_a_video_that_would_fill_the_disk(client, film, monkeypatch):
     assert send(client, film).status_code == 507
 
 
+@pytest.mark.parametrize("length", ["abc", "-5", ""])
+def test_refuses_a_wrong_content_length(client, film, length):
+    r = client.put("/api/uploads", params={"name": "a.mp4"}, content=film,
+                   headers={"content-length": length})
+    assert r.status_code == 400
+
+
+def test_a_video_without_a_length_cannot_fill_the_disk(client, film, monkeypatch, tmp_path):
+    free = uploads.SPARE + len(film) - 1
+    monkeypatch.setattr(uploads.shutil, "disk_usage", lambda path: SimpleNamespace(free=free))
+    pieces = (film[i:i + 1000] for i in range(0, len(film), 1000))  # sent without content-length
+    assert send(client, pieces).status_code == 507
+    assert list((tmp_path / "matches").iterdir()) == []
+
+
 def test_failed_and_stopped_analyses_can_start_again(client, film, monkeypatch):
     m = send(client, film).json()
     url = f"/api/uploads/{m['id']}"
@@ -146,6 +164,27 @@ def test_failed_and_stopped_analyses_can_start_again(client, film, monkeypatch):
     assert (m["state"], m["error"], len(m["points"])) == ("points", None, len(LANDMARKS))
     assert client.delete(url).status_code == 204
     assert client.get(url).status_code == 404
+
+
+def test_starting_twice_at_once_runs_one_analysis(client, film, monkeypatch):
+    monkeypatch.setattr(matches, "detect_once", attack)
+    m = send(client, film).json()
+    url = f"/api/uploads/{m['id']}"
+    client.put(f"{url}/points", json={"points": marked()})
+    both, check = threading.Barrier(2), uploads.check
+
+    def slow(*args):  # holds the first request until the second one is just as far, if it can be
+        try:
+            both.wait(0.5)
+        except threading.BrokenBarrierError:
+            pass
+        return check(*args)
+    monkeypatch.setattr(uploads, "check", slow)
+    with ThreadPoolExecutor(2) as pool:
+        codes = [r.status_code for r in pool.map(client.post, [f"{url}/start"] * 2)]
+    assert sorted(codes) == [202, 409]
+    assert settled(client, m["id"])["state"] == "done"
+    assert client.get(f"/api/matches/{m['id']}/clips/1/video").status_code == 200
 
 
 def test_unknown_matches_and_paths(client):

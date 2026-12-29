@@ -36,6 +36,9 @@ WRONG = 0.01  # of the image width, from the marked point to where the others pu
 
 router = APIRouter()
 one_match = threading.Lock()  # one analysis at a time
+# Held from asking whether a match may change until it has changed. Without it two quick clicks on
+# start both got a yes, and the second analysis deleted the clips of the first.
+changing = threading.Lock()
 
 
 class Cancelled(Exception):
@@ -171,20 +174,26 @@ async def upload(request: Request, name: str) -> dict:
     ext = Path(name).suffix.lower()
     if ext not in EXTENSIONS:
         raise HTTPException(415, f"نوع الملف لازم يكون واحد من: {' '.join(sorted(EXTENSIONS))}")
-    size = int(request.headers.get("content-length", 0))
+    length = request.headers.get("content-length", "0")  # not sent when the size is not known yet
+    if not (length.isascii() and length.isdigit()):
+        raise HTTPException(400, "حجم الملف المكتوب في الطلب مش رقم صحيح")
     ROOT.mkdir(parents=True, exist_ok=True)
-    if size + SPARE > shutil.disk_usage(ROOT).free:
-        raise HTTPException(507, "مفيش مساحة كفاية على الهارد للفيديو ده")
+    room = shutil.disk_usage(ROOT).free - SPARE
+    full = HTTPException(507, "مفيش مساحة كفاية على الهارد للفيديو ده")
+    if int(length) > room:
+        raise full
     match_id = f"m{uuid.uuid4().hex[:8]}"
     folder = ROOT / match_id
     folder.mkdir()
-    # Named after the match: the saved detections take their name from the video file.
     video = folder / f"{match_id}{ext}"
     try:
         with video.open("wb") as f:
             piece = bytearray()
             async for chunk in request.stream():
                 piece += chunk
+                room -= len(chunk)
+                if room < 0:
+                    raise full
                 if len(piece) >= PIECE:
                     await run_in_threadpool(f.write, piece)
                     piece = bytearray()
@@ -218,25 +227,27 @@ def frame(match_id: str, t: float = 0) -> Response:
 @router.put("/api/uploads/{match_id}/points")
 def set_points(match_id: str, body: Points) -> dict:
     """Save the points marked so far and say how they fit."""
-    info = editable(match_id)
-    for key, (x, y) in body.points.items():
-        if key not in LANDMARKS or not (0 <= x <= info["width"] and 0 <= y <= info["height"]):
-            raise HTTPException(422, "نقطة مش صحيحة")
-    info["points"] = body.points
-    write(match_id, info)
+    with changing:
+        info = editable(match_id)
+        for key, (x, y) in body.points.items():
+            if key not in LANDMARKS or not (0 <= x <= info["width"] and 0 <= y <= info["height"]):
+                raise HTTPException(422, "نقطة مش صحيحة")
+        info["points"] = body.points
+        write(match_id, info)
     return check(info, body.points)
 
 
 @router.post("/api/uploads/{match_id}/start", status_code=202)
 def start(match_id: str) -> dict:
-    info = editable(match_id)
-    if not check(info, info["points"])["ready"]:
-        raise HTTPException(409, "نقط الملعب لسه مش مظبوطة")
-    keypoints = {f"({x},{y})": info["points"][k]
-                 for k, (_, (x, y)) in LANDMARKS.items() if k in info["points"]}
-    (ROOT / match_id / "keypoints.json").write_text(json.dumps(keypoints), encoding="utf8")
-    jobs[match_id] = Job()
-    threading.Thread(target=run, args=(match_id, info, jobs[match_id]), daemon=True).start()
+    with changing:
+        info = editable(match_id)
+        if not check(info, info["points"])["ready"]:
+            raise HTTPException(409, "نقط الملعب لسه مش مظبوطة")
+        keypoints = {f"({x},{y})": info["points"][k]
+                     for k, (_, (x, y)) in LANDMARKS.items() if k in info["points"]}
+        (ROOT / match_id / "keypoints.json").write_text(json.dumps(keypoints), encoding="utf8")
+        job = jobs[match_id] = Job()
+    threading.Thread(target=run, args=(match_id, info, job), daemon=True).start()
     return public(match_id)
 
 
@@ -265,13 +276,14 @@ def run(match_id: str, info: dict, job: Job) -> None:
             step("cut")(0, len(match.clips))
             match.cut_all(step("cut"))
             match.save()
-        del jobs[match_id]
     except Exception as exc:  # show it on the page instead of dying silently
         shutil.rmtree(out, ignore_errors=True)
         if isinstance(exc, Cancelled):
             del jobs[match_id]
         else:
             job.error = str(exc) or type(exc).__name__
+    else:
+        del jobs[match_id]
 
 
 @router.post("/api/uploads/{match_id}/cancel")
@@ -284,10 +296,11 @@ def cancel(match_id: str) -> dict:
 
 @router.delete("/api/uploads/{match_id}", status_code=204)
 def delete(match_id: str) -> None:
-    editable(match_id)
-    try:
-        (ROOT / match_id / "upload.json").unlink()  # first: without it the match is gone
-        shutil.rmtree(ROOT / match_id)
-    except OSError:
-        raise HTTPException(409, "الفيديو مفتوح دلوقتي، جرّب تاني") from None
-    jobs.pop(match_id, None)
+    with changing:
+        editable(match_id)
+        try:
+            (ROOT / match_id / "upload.json").unlink()  # first: without it the match is gone
+            shutil.rmtree(ROOT / match_id)
+        except OSError:
+            raise HTTPException(409, "الفيديو مفتوح دلوقتي، جرّب تاني") from None
+        jobs.pop(match_id, None)
