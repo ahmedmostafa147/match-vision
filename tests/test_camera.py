@@ -44,24 +44,66 @@ def test_finds_a_close_view_with_a_net():
     assert np.abs(found.metres(cv2.perspectiveTransform(places[None], h)[0]) - places).max() < .5
 
 
-def test_four_lines_give_the_camera():
-    c = np.array([1.8, 14, 33, 40, -45, 17, 0.])
-    back = np.linalg.inv(camera.to_picture(c[None], W, H)[0])
-    lines = np.array([[1, 0, 0], [1, 0, -16.5], [0, 1, -13.84], [0, 1, -54.16]]) @ back  # x = 0, x = 16.5, ...
-    lines /= np.hypot(lines[:, 0], lines[:, 1])[:, None]
-    found = camera.from_lines(lines, W, H)
-    assert np.abs((found - c) / camera.STEP).max(1).min() < .05
-    assert len(camera.from_lines(lines[:3], W, H)) == 0
+def lines_of(c, names):
+    lines = np.array(names) @ np.linalg.inv(camera.to_picture(c[None], W, H)[0])
+    return lines / np.hypot(lines[:, 0], lines[:, 1])[:, None]
+
+
+def error(cameras, c):
+    return np.abs((cameras - c) / camera.STEP).max(1).min()
+
+
+BOX = [1, 0, 0], [1, 0, -16.5], [0, 1, -13.84], [0, 1, -54.16]  # x = 0, x = 16.5, ...
+
+
+def test_four_lines_give_a_leaning_camera():
+    c = np.array([1.8, 14, 33, 40, -45, 17, .02])
+    assert error(camera.from_lines(lines_of(c, BOX), W, H)[0], c) < .05
+    assert len(camera.from_lines(lines_of(c, BOX[:3]), W, H)[0]) == 0
 
 
 def test_three_lines_give_the_camera_of_a_close_view():
     c = np.array([6.3, 96, 29, 100, -45, 19.5, 0.])
-    back = np.linalg.inv(camera.to_picture(c[None], W, H)[0])
-    lines = np.array([[1, 0, -99.5], [0, 1, -24.84], [0, 1, -43.16]]) @ back  # the 6-yard box
-    lines /= np.hypot(lines[:, 0], lines[:, 1])[:, None]
-    found = camera.from_three(lines, W, H)
-    assert np.abs((found - c) / camera.STEP).max(1).min() < .1
-    assert len(camera.from_three(lines[:2], W, H)) == 0
+    six_yards = [1, 0, -99.5], [0, 1, -24.84], [0, 1, -43.16]
+    assert error(camera.from_three(lines_of(c, six_yards), W, H)[0], c) < .1
+    assert len(camera.from_three(lines_of(c, six_yards[:2]), W, H)[0]) == 0
+
+
+def test_lay_repairs_lines_that_are_a_little_off():
+    c = np.array([2.6, 13, 28.5, 14, -43, 25.5, .015])
+    line = lines_of(c, BOX)
+    u, v = np.array([[100, 0], [150, 400], [200, 500], [150, 300]]), np.array([[300, 0], [500, 700], [900, 500], [700, 300]])
+    ends = np.stack([[q - (a @ [*q, 1]) * a[:2] for q in p] for a, p in zip(line, np.stack([u, v], 1))])
+    ends += np.random.default_rng(3).normal(0, 1.5, ends.shape)
+    rough, *rest = camera.from_lines(camera.through(ends), W, H)
+
+    def off(cameras):
+        spot = np.array([[(5.5, 24.84), (16.5, 30), (10, 45)]])
+        true = cv2.perspectiveTransform(spot, camera.to_picture(c[None], W, H)[0])
+        return min(np.hypot(*(cv2.perspectiveTransform(spot, h) - true)[0].T).max() for h in camera.to_picture(cameras, W, H))
+    assert off(camera.lay(rough, *rest, ends, W, H)) < 10
+    assert len(camera.lay(rough[:0], rest[0][:0], rest[1][:0], ends, W, H)) == 0
+
+
+def test_the_threads_of_a_net_are_no_lines():
+    mask = np.zeros((H, W), np.uint8)
+    for i in range(0, 240, 14):  # threads, and one real line far from them
+        cv2.line(mask, (600 + i, 100), (600 + i, 338), 1, 2)
+        cv2.line(mask, (600, 100 + i), (838, 100 + i), 1, 2)
+    cv2.line(mask, (50, 500), (200, 430), 1, 3)
+    ends = camera.straight(mask)
+    assert sum((e[:, 0] < 250).all() for e in ends) == 1
+    inner = [e for e in ends if (e > [650, 150]).all() and (e < [790, 290]).all()]
+    assert not inner
+
+
+def test_pitch_lines_over_the_stands_count_as_a_miss():
+    image, h = drawn(False, np.array([[1.9, 20, 36, 50, -38, 15, 0]]))
+    image[:200] = 60  # stands
+    s = camera.Search(image, np.zeros((0, 4)))
+    s.detail(400, 1.5)
+    right, high = np.array([[1.9, 20, 36, 50, -38, 15, 0], [1.9, 20, 5, 50, -38, 15, 0]])
+    assert (s.misses(high[None])[1] > 12).sum() > (s.misses(right[None])[1] > 12).sum()
 
 
 @pytest.mark.parametrize("numbers", [[6.5, 97, 33, 85, -42, 14, 0], [5.8, 100.3, 34.9, 104.6, -38.9, 13.2, 0]])

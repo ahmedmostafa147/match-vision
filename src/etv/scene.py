@@ -15,7 +15,9 @@ from pydantic import BaseModel
 from etv.camera import LENGTH, WIDTH, Camera, locate, pitch
 from etv.referee import Picture
 
-MISS, LEAD, PLAY = .8, .03, 1.4  # tools/evaluate_camera.py: 150 right pictures were inside these, no wrong one
+# When a found pitch is believed, set with tools/evaluate_camera.py. SHOWN: metres of pitch line in
+# view, because one corner alone fits many places (right ones had 39 or more, a wrong one 27).
+MISS, LEAD, PLAY, SHOWN = .8, .03, 1.4, 35
 GRASS = .26  # metres, what is left of a gap's mistake when the camera is known well; same tool
 TRIES = 4000
 SURE = .99
@@ -34,7 +36,7 @@ class Scene:
     @property
     def sure(self) -> bool:
         c = self.camera
-        return c is not None and c.miss < MISS and c.lead > LEAD and c.play(*self.size) < PLAY
+        return c is not None and c.miss < MISS and c.lead > LEAD and c.shown > SHOWN and c.play(*self.size) < PLAY
 
 
 def shirt(image: np.ndarray, box: np.ndarray) -> np.ndarray:

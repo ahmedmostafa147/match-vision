@@ -85,7 +85,7 @@ def look(job: tuple) -> tuple:
     x = np.stack([cv2.perspectiveTransform(p[on][None], np.linalg.inv(o))[0, :, 0] for o in found.others])
     sure = np.quantile(abs((x[:, a] - x[:, b]) - (x[0, a] - x[0, b])), .95, axis=0)  # the margin given to the user
     return found.miss, found.lead, np.median(np.hypot(*(mine - truth).T)), np.quantile(gap, [.5, .95]), (
-        [(gap < np.hypot(sure, 2 * scene.GRASS) * k).mean() for k in (.5, .7, 1, 1.4, 2)] + [np.median(np.hypot(sure, 2 * scene.GRASS))])
+        [(gap < np.hypot(sure, 2 * scene.GRASS) * k).mean() for k in (.5, .7, 1, 1.4, 2)] + [np.median(np.hypot(sure, 2 * scene.GRASS)), found.shown])
 
 
 def main() -> None:
@@ -93,7 +93,7 @@ def main() -> None:
     seed = int(sys.argv[3]) if len(sys.argv) > 3 else 3
     OUT.mkdir(parents=True, exist_ok=True)
     jobs = list(views(kind, n, seed))
-    print(" #   miss   lead   place   gap: median   95%   margin given, and how often it holds")
+    print(" #   miss   lead   place   gap: median   95%   margin given, and how often it holds; pitch line in view")
     rows = []
     with ProcessPoolExecutor(4) as pool:
         for i, (miss, lead, place, gap, held) in enumerate(pool.map(look, jobs)):
@@ -101,9 +101,9 @@ def main() -> None:
                 print(f"{i:2d}   not enough paint")
                 continue
             rows.append((miss, lead, place, *gap, *held))
-            print(f"{i:2d}  {miss:5.2f}  {lead:5.2f}  {place:5.1f} m      {gap[0]:5.2f} m {gap[1]:5.2f} m   {held[-1]:5.2f} m  {held[2]:4.0%}")
+            print(f"{i:2d}  {miss:5.2f}  {lead:5.2f}  {place:5.1f} m      {gap[0]:5.2f} m {gap[1]:5.2f} m   {held[-2]:5.2f} m  {held[2]:4.0%}   {held[-1]:4.0f} m")
     r = np.array(rows)
-    s = r[(r[:, 0] < scene.MISS) & (r[:, 1] > scene.LEAD) & (r[:, 10] < np.hypot(scene.PLAY, 2 * scene.GRASS))]
+    s = r[(r[:, 0] < scene.MISS) & (r[:, 1] > scene.LEAD) & (r[:, 10] < np.hypot(scene.PLAY, 2 * scene.GRASS)) & (r[:, 11] > scene.SHOWN)]
     print(f"accepted {len(s)} of {n}, in a wrong place (over 5 m) {(s[:, 2] > 5).sum()}, gap median {np.median(s[:, 3]):.2f} m; "
           f"margin given {np.median(s[:, 10]):.2f} m, holds for {s[:, 7].mean():.0%} of pairs, worst picture {s[:, 7].min():.0%}")
     print("the margin times .5 .7 1 1.4 2 holds for", s[:, 5:10].mean(0).round(3))
