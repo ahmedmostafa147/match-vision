@@ -10,6 +10,8 @@ A camera is seven numbers: zoom, the place it looks at (x, y), the place it stan
 and roll. x runs along the pitch from the left goal line, y from the near touchline, in metres.
 Only numpy and OpenCV, because the public page runs this inside the browser.
 """
+from collections import Counter
+from collections.abc import Iterator
 from dataclasses import dataclass
 
 import cv2
@@ -400,46 +402,60 @@ ALONG = WIDTH / 2 + np.array([-WIDTH / 2, -AREA_HALF, -SIX_HALF, SIX_HALF, AREA_
 Known = tuple[np.ndarray, np.ndarray, np.ndarray]  # cameras, and the lines each came from: see lay()
 
 
-def from_lines(lines: np.ndarray, wide: float, tall: float) -> Known:
-    """Cameras worked out from the paint: two lines along the pitch and two across it fix a camera.
+def no_cameras() -> Known:
+    return np.zeros((0, 7)), np.zeros((0, 4), int), np.zeros((0, 4, 3))
 
-    Which lines of the pitch they are is not known, so all of them are tried. Most give a lens
-    or a place that no camera has.
+
+def quadrilaterals(lines: np.ndarray, wide: float) -> tuple[np.ndarray, np.ndarray]:
+    """Every two lines across the pitch with every two along it: their four crossings, and which lines.
+
+    The crossings are (n, 2 across, 2 along, 3): first the left line across, and the lower one along.
     """
-    none = np.zeros((0, 7)), np.zeros((0, 4), int), np.zeros((0, 4, 3))
-    if len(lines) < 4:
-        return none
-    lines = lines + np.outer(lines @ [wide / 2, tall / 2, 0], [0, 0, 1])  # pixels from the middle of the picture
     two = np.array([(i, j) for i in range(len(lines)) for j in range(i)])
     four = np.array([(*a, *b) for a in two for b in two if not set(a) & set(b)])
     across, along = lines[four[:, :2]], lines[four[:, 2:]]
-    corner = np.cross(across[:, :, None], along[:, None])  # (n, 2 across, 2 along, 3)
+    corner = np.cross(across[:, :, None], along[:, None])
     good = (abs(corner[..., 2]) > .05).all((1, 2))
     corner, four = corner[good] / corner[good][..., 2:], four[good]
     good = (abs(corner[..., :2]) < 6 * wide).all((1, 2, 3))
     corner, four = corner[good], four[good]
-    if not len(corner):
-        return none
-    swap = corner[:, 0, :, 0].mean(1) > corner[:, 1, :, 0].mean(1)  # the left one has the smaller x
-    corner[swap], four[swap] = corner[swap][:, ::-1], four[swap][:, [1, 0, 2, 3]]
-    swap = corner[:, :, 0, 1].mean(1) < corner[:, :, 1, 1].mean(1)  # the lower one has the smaller y
-    corner[swap], four[swap] = corner[swap][:, :, ::-1], four[swap][:, [0, 1, 3, 2]]
-    # the matrix that takes the unit square to the four corners
+    if len(corner):
+        swap = corner[:, 0, :, 0].mean(1) > corner[:, 1, :, 0].mean(1)  # the left one has the smaller x
+        corner[swap], four[swap] = corner[swap][:, ::-1], four[swap][:, [1, 0, 2, 3]]
+        swap = corner[:, :, 0, 1].mean(1) < corner[:, :, 1, 1].mean(1)  # the lower one has the smaller y
+        corner[swap], four[swap] = corner[swap][:, :, ::-1], four[swap][:, [0, 1, 3, 2]]
+    return corner, four
+
+
+def from_square(corner: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """The matrix that takes the unit square to each four crossings, and for which of them there is one."""
     p00, p10, p11, p01 = corner[:, 0, 0], corner[:, 1, 0], corner[:, 1, 1], corner[:, 0, 1]
     three = np.stack([p10, p01, p00], -1)
     good = abs(np.linalg.det(three)) > 1
     if not good.any():
-        return none
-    k, four = np.linalg.solve(three[good], p11[good][..., None]), four[good]
+        return np.zeros((0, 3, 3)), good
+    k = np.linalg.solve(three[good], p11[good][..., None])
     px, py, p0 = p10[good] * k[:, 0], p01[good] * k[:, 1], -p00[good] * k[:, 2]
-    unit = np.stack([px - p0, py - p0, p0], -1)
-    xs, ys = ACROSS, ALONG
-    box = np.array([(a, b, c, d) for i, a in enumerate(xs) for b in xs[i + 1:]
-                    for j, c in enumerate(ys) for d in ys[j + 1:]])
-    h1 = (unit[:, None, :, 0] / (box[:, 1] - box[:, 0])[:, None]).reshape(-1, 3)
-    h2 = (unit[:, None, :, 1] / (box[:, 3] - box[:, 2])[:, None]).reshape(-1, 3)
-    h3 = (unit[:, None, :, 2] - unit[:, None, :, 0] * (box[:, 0] / (box[:, 1] - box[:, 0]))[:, None]
-          - unit[:, None, :, 1] * (box[:, 2] / (box[:, 3] - box[:, 2]))[:, None]).reshape(-1, 3)
+    return np.stack([px - p0, py - p0, p0], -1), good
+
+
+# every rectangle that two lines across the pitch and two along it make: x, x, y, y
+BOXES = np.array([(a, b, c, d) for i, a in enumerate(ACROSS) for b in ACROSS[i + 1:]
+                  for j, c in enumerate(ALONG) for d in ALONG[j + 1:]])
+
+
+def from_boxes(unit: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """The columns of the matrix from metres to the picture, for each of `unit` with each of BOXES."""
+    x, y = BOXES[:, 0], BOXES[:, 2]
+    long, wide = BOXES[:, 1] - x, BOXES[:, 3] - y
+    return ((unit[:, None, :, 0] / long[:, None]).reshape(-1, 3),
+            (unit[:, None, :, 1] / wide[:, None]).reshape(-1, 3),
+            (unit[:, None, :, 2] - unit[:, None, :, 0] * (x / long)[:, None]
+             - unit[:, None, :, 1] * (y / wide)[:, None]).reshape(-1, 3))
+
+
+def real_cameras(h1: np.ndarray, h2: np.ndarray, h3: np.ndarray, wide: float) -> tuple[np.ndarray, np.ndarray]:
+    """The cameras behind matrices with these columns, and which of them are one that films a match."""
     # a real camera sees x and y at a right angle and equally long; that gives the zoom, and a check
     a1, c1 = h1[:, 0] * h2[:, 0] + h1[:, 1] * h2[:, 1], h1[:, 2] * h2[:, 2]
     a2, c2 = (h1[:, :2] ** 2).sum(1) - (h2[:, :2] ** 2).sum(1), h1[:, 2] ** 2 - h2[:, 2] ** 2
@@ -465,10 +481,76 @@ def from_lines(lines: np.ndarray, wide: float, tall: float) -> Known:
     fine &= (abs(aim[:, :2]) < 140).all(1)
     fine &= (place[:, 0] > -30) & (place[:, 0] < LENGTH + 30) & (place[:, 1] > -160)
     fine &= (aim[:, 1] > place[:, 1]) & (abs(c[:, 6]) < .1)
-    one = np.ones(len(box))
-    names = np.stack([np.stack([one, 0 * one, -box[:, 0]], 1), np.stack([one, 0 * one, -box[:, 1]], 1),
-                      np.stack([0 * one, one, -box[:, 2]], 1), np.stack([0 * one, one, -box[:, 3]], 1)], 1)
-    return c[fine], four[keep[fine] // len(box)], names[keep[fine] % len(box)]
+    return c[fine], keep[fine]
+
+
+def from_lines(lines: np.ndarray, wide: float, tall: float) -> Known:
+    """Cameras worked out from the paint: two lines along the pitch and two across it fix a camera.
+
+    Which lines of the pitch they are is not known, so all of them are tried. Most give a lens
+    or a place that no camera has.
+    """
+    if len(lines) < 4:
+        return no_cameras()
+    lines = lines + np.outer(lines @ [wide / 2, tall / 2, 0], [0, 0, 1])  # pixels from the middle of the picture
+    corner, four = quadrilaterals(lines, wide)
+    unit, good = from_square(corner)
+    if not len(unit):
+        return no_cameras()
+    c, which = real_cameras(*from_boxes(unit), wide)
+    one = np.ones(len(BOXES))
+    names = np.stack([np.stack([one, 0 * one, -BOXES[:, 0]], 1), np.stack([one, 0 * one, -BOXES[:, 1]], 1),
+                      np.stack([0 * one, one, -BOXES[:, 2]], 1), np.stack([0 * one, one, -BOXES[:, 3]], 1)], 1)
+    return c, four[good][which // len(BOXES)], names[which % len(BOXES)]
+
+
+ZOOMS = np.geomspace(.6, 8, 60)
+
+
+def turns(rays: np.ndarray, i: int, j: int) -> Iterator[tuple[bool, int, float, np.ndarray]]:
+    """How the camera is turned if lines i and j have one direction on the grass, and k the other.
+
+    Yields whether the two run along the pitch (or across it), k, the zoom, and the turn as its
+    three axes: the direction of the two, that of k, and up. rays: (line, zoom, 3).
+    """
+    way = np.cross(rays[i], rays[j])
+    if np.linalg.norm(way, axis=1).min() < 1e-6:
+        return
+    way /= np.linalg.norm(way, axis=1, keepdims=True)
+    up = np.stack([0 * ZOOMS, -way[:, 2], way[:, 1]], 1)
+    up *= np.where(up[:, 1] > 0, -1, 1)[:, None] / (np.linalg.norm(up, axis=1, keepdims=True) + 1e-9)
+    for along in (True, False):
+        a = way * np.where(way[:, 0 if along else 2] < 0, -1, 1)[:, None]  # to the right, or away from the camera
+        b = np.cross(up, a) if along else np.cross(a, up)
+        for k in set(range(len(rays))) - {i, j}:
+            off = (rays[k] * b).sum(1)  # 0 at the zoom where k is at a right angle to the two
+            for z in np.flatnonzero(off[:-1] * off[1:] < 0):
+                part = off[z] / (off[z] - off[z + 1])
+                zoom, *turn = (q[z] + part * (q[z + 1] - q[z]) for q in (ZOOMS, a, b, up))
+                yield along, k, zoom, np.array([v / np.linalg.norm(v) for v in turn])
+
+
+def places(three: np.ndarray, along: bool, zoom: float, turn: np.ndarray, wide: float,
+           tall: float) -> tuple[np.ndarray, np.ndarray] | None:
+    """The cameras with this zoom and turn, one for every way to name the three lines, and the names.
+
+    None if such a camera looks up, or away from the pitch.
+    """
+    xs, ys = (ALONG, ACROSS) if along else (ACROSS, ALONG)  # of the two lines, and of the third
+    ray = three @ [[zoom * wide, 0, wide / 2], [0, zoom * wide, tall / 2], [0, 0, 1]]
+    p, q, s = (g.ravel() for g in np.meshgrid(xs, xs, ys))
+    p, q, s = p[p != q], q[p != q], s[p != q]
+    move = -np.linalg.pinv(ray) @ [ray[0] @ turn[1] * p, ray[1] @ turn[1] * q, ray[2] @ turn[0] * s]
+    if not along:
+        turn = turn[[1, 0, 2]]
+    place, ahead = -(turn @ move).T, turn[:, 2]
+    if not (ahead[2] < -.02 and ahead[1] > 0):
+        return None
+    aim = place - ahead * place[:, 2:] / ahead[2]
+    one, no = np.ones(len(p)), np.zeros(len(p))
+    pair = (no, one) if along else (one, no)
+    names = np.stack([np.stack([*pair, -p], 1), np.stack([*pair, -q], 1)] + [np.stack([*pair[::-1], -s], 1)] * 2, 1)
+    return np.c_[0 * p + zoom, aim[:, :2], place, 0 * p], names
 
 
 def from_three(lines: np.ndarray, wide: float, tall: float) -> Known:
@@ -478,43 +560,18 @@ def from_three(lines: np.ndarray, wide: float, tall: float) -> Known:
     point tells how the camera is turned. The third line, at a right angle to them on the grass,
     fits only one zoom.
     """
-    zooms, middle = np.geomspace(.6, 8, 60), np.array([wide / 2, tall / 2, 1])
-    found, which, names = [np.zeros((0, 7))], [np.zeros((0, 4), int)], [np.zeros((0, 4, 3))]
-    f = zooms * wide
+    found, which, names = ([a] for a in no_cameras())
+    f, middle = ZOOMS * wide, np.array([wide / 2, tall / 2, 1])
     rays = np.stack([lines[:, :1] * f, lines[:, 1:2] * f, np.outer(lines @ middle, 1 + 0 * f)], -1)  # (line, zoom, 3)
     rays /= np.linalg.norm(rays, axis=2, keepdims=True)
     for i in range(len(lines)):
         for j in range(i):
-            way = np.cross(rays[i], rays[j])
-            if np.linalg.norm(way, axis=1).min() < 1e-6:
-                continue
-            way /= np.linalg.norm(way, axis=1, keepdims=True)
-            up = np.stack([0 * f, -way[:, 2], way[:, 1]], 1)
-            up *= np.where(up[:, 1] > 0, -1, 1)[:, None] / (np.linalg.norm(up, axis=1, keepdims=True) + 1e-9)
-            for first, second, xs, ys in ((0, 2, ALONG, ACROSS), (2, 0, ACROSS, ALONG)):  # the two run along, or across
-                a = way * np.where(way[:, first] < 0, -1, 1)[:, None]  # to the right, or away from the camera
-                b = np.cross(up, a) if first == 0 else np.cross(a, up)
-                for k in set(range(len(lines))) - {i, j}:
-                    off = (rays[k] * b).sum(1)
-                    for z in np.flatnonzero(off[:-1] * off[1:] < 0):
-                        part = off[z] / (off[z] - off[z + 1])
-                        zoom, *turn = (q[z] + part * (q[z + 1] - q[z]) for q in (zooms, a, b, up))
-                        turn = np.array([v / np.linalg.norm(v) for v in turn])
-                        ray = lines[[i, j, k]] @ [[zoom * wide, 0, wide / 2], [0, zoom * wide, tall / 2], [0, 0, 1]]
-                        p, q, s = (g.ravel() for g in np.meshgrid(xs, xs, ys))
-                        p, q, s = p[p != q], q[p != q], s[p != q]
-                        move = -np.linalg.pinv(ray) @ [ray[0] @ turn[1] * p, ray[1] @ turn[1] * q, ray[2] @ turn[0] * s]
-                        if second == 0:
-                            turn = turn[[1, 0, 2]]
-                        place, ahead = -(turn @ move).T, turn[:, 2]
-                        if ahead[2] < -.02 and ahead[1] > 0:
-                            aim = place - ahead * place[:, 2:] / ahead[2]
-                            found.append(np.c_[0 * p + zoom, aim[:, :2], place, 0 * p])
-                            which.append(np.tile([i, j, k, k], (len(p), 1)))
-                            one, no = np.ones(len(p)), np.zeros(len(p))
-                            pair = (no, one) if first == 0 else (one, no)
-                            names.append(np.stack([np.stack([*pair, -p], 1), np.stack([*pair, -q], 1)]
-                                                  + [np.stack([*pair[::-1], -s], 1)] * 2, 1))
+            for along, k, zoom, turn in turns(rays, i, j):
+                stands = places(lines[[i, j, k]], along, zoom, turn, wide, tall)
+                if stands is not None:
+                    found.append(stands[0])
+                    which.append(np.tile([i, j, k, k], (len(stands[0]), 1)))
+                    names.append(stands[1])
     c, which, names = np.concatenate(found), np.concatenate(which), np.concatenate(names)
     low, high = np.array([[0, -10, -10, -20, -140, 4, -1], [9, LENGTH + 10, WIDTH + 10, LENGTH + 20, -5, 45, 1]])
     fine = ((c >= low) & (c <= high)).all(1)
@@ -523,7 +580,45 @@ def from_three(lines: np.ndarray, wide: float, tall: float) -> Known:
 
 FIRST = 120, 4
 SCATTER = 1., .6, .35  # steps around each start, large to small
-COARSE = ((40, 4, 160), (30, 4, 100), (20, 5, 60))
+COARSE = ((40, 4, 160), (30, 4, 100), (20, 5, 60))  # softness, rounds, how many are kept
+FINE = (10, 5, 25), (5, 5, 12), (3, 8, 12)
+
+
+def spread_out(s: Search) -> np.ndarray:
+    """The best starts of every region, not many of one."""
+    c = starts()
+    first = np.concatenate([s.score(c[i:i + 1000], 25) for i in range(0, len(c), 1000)])
+    chosen, taken = [], Counter()
+    for i in first.argsort():
+        place = round(c[i, 1] / 12), round(c[i, 3] / 42), round(c[i, 4] / 30), round(np.log(c[i, 0]) / .5)
+        if taken[place] < 3:
+            taken[place] += 1
+            chosen.append(i)
+        if len(chosen) == 300:
+            break
+    return c[chosen]
+
+
+def with_paint(s: Search, c: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """The starts `c` with the best cameras worked out from painted lines, and the best of those alone."""
+    ends = straight(s.mask)
+    ways = [f(through(ends), s.wide, s.tall) for f in (from_lines, from_three)]
+    known = np.concatenate([lay(*way, ends, s.wide, s.tall) for way in ways])
+    if len(known):
+        c = np.concatenate([c[:200], known[s.score(known, 25).argsort()[:100]]])
+        # Many of these are nearly right already; the rough rounds would lose them among worse ones.
+        s.detail(200, 1.)  # finer than FIRST: a close view shows few metres of line
+        known = known[np.unique([s.score(known, soft).argsort()[:40] for soft in (8, 20)])]
+        s.detail(*FIRST)
+    return c, known
+
+
+def refine(s: Search, c: np.ndarray) -> np.ndarray:
+    for soft, rounds, keep in FINE:
+        if len(c):
+            c, score = s.better(c, soft, rounds)
+            c = c[s.apart(c, score, keep)]
+    return c
 
 
 def locate(image: np.ndarray, people: np.ndarray) -> Camera | None:
@@ -534,40 +629,14 @@ def locate(image: np.ndarray, people: np.ndarray) -> Camera | None:
     if len(s.all) < 25:
         return None
     s.detail(*FIRST)
-    c = starts()
-    first = np.concatenate([s.score(c[i:i + 1000], 25) for i in range(0, len(c), 1000)])
-    chosen, taken = [], {}
-    for i in first.argsort():  # the best of every region, not many of one
-        place = round(c[i, 1] / 12), round(c[i, 3] / 42), round(c[i, 4] / 30), round(np.log(c[i, 0]) / .5)
-        if taken.get(place, 0) < 3:
-            taken[place] = taken.get(place, 0) + 1
-            chosen.append(i)
-        if len(chosen) == 300:
-            break
-    c = c[chosen]
-    ends = straight(s.mask)
-    ways = [f(through(ends), s.wide, s.tall) for f in (from_lines, from_three)]
-    known = np.concatenate([lay(*way, ends, s.wide, s.tall) for way in ways])
-    if len(known):
-        c = np.concatenate([c[:200], known[s.score(known, 25).argsort()[:100]]])
-        # Many of these are nearly right already; the rough rounds would lose them among worse ones.
-        s.detail(200, 1.)  # finer than FIRST: a close view shows few metres of line
-        known = known[np.unique([s.score(known, soft).argsort()[:40] for soft in (8, 20)])]
-        s.detail(*FIRST)
+    c, known = with_paint(s, spread_out(s))
     for spread in SCATTER:
         c = s.scatter(c, spread)
     for soft, rounds, keep in COARSE:
-        c, score = s.better(c, soft, rounds)
+        c, _ = s.better(c, soft, rounds)
         c = c[s.score(c, soft / 2).argsort()[:keep]]
     s.detail(400, 1.5)
-    ends = []
-    for c in (c, known):  # noqa: B020 - apart, so that the rough ones stay as rivals for `lead`
-        for soft, rounds, keep in ((10, 5, 25), (5, 5, 12), (3, 8, 12)):
-            if len(c):
-                c, score = s.better(c, soft, rounds)
-                c = c[s.apart(c, score, keep)]
-        ends.append(c)
-    c = np.concatenate(ends)
+    c = np.concatenate([refine(s, c), refine(s, known)])  # apart, so that the rough ones stay as rivals for `lead`
     score = s.score(c, 3)
     c, score = c[score.argsort()], np.sort(score)
     views = s.views(c)

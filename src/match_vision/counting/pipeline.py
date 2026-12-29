@@ -34,16 +34,33 @@ class FrameResult:
     time_s: float = 0.0  # in the video
 
 
+def size_of(cap: cv2.VideoCapture) -> tuple[float, float]:
+    if not cap.isOpened():
+        raise ValueError("Cannot open video source")
+    size = cap.get(cv2.CAP_PROP_FRAME_WIDTH), cap.get(cv2.CAP_PROP_FRAME_HEIGHT)
+    if not all(size):
+        raise ValueError("Video has no readable frames")
+    return size
+
+
+def crossed(counter: LineCounter, result, time_s: float) -> list[Event]:
+    """The vehicles that crossed the line since the last picture."""
+    events, boxes = [], result.boxes
+    if boxes.id is None:  # nobody is tracked in this picture
+        return events
+    for (x1, y1, x2, y2), track, cls in zip(boxes.xyxy.tolist(), boxes.id.int().tolist(), boxes.cls.int().tolist()):
+        name = result.names[cls]
+        direction = counter.update(track, name, ((x1 + x2) / 2, (y1 + y2) / 2))
+        if direction:
+            events.append(Event(round(time_s, 2), track, name, direction))
+    return events
+
+
 def process(source: str, settings: Counting = USUAL.counting, threaded: bool = True) -> Iterator[FrameResult]:
     cap = cv2.VideoCapture(int(source) if source.isdigit() else source)
     frames = None
     try:
-        if not cap.isOpened():
-            raise ValueError("Cannot open video source")
-        src_w = cap.get(cv2.CAP_PROP_FRAME_WIDTH)
-        src_h = cap.get(cv2.CAP_PROP_FRAME_HEIGHT)
-        if not src_w or not src_h:
-            raise ValueError("Video has no readable frames")
+        src_w, src_h = size_of(cap)
         fps = cap.get(cv2.CAP_PROP_FPS) or 30
         total = max(0, int(cap.get(cv2.CAP_PROP_FRAME_COUNT)))
         line, w = settings.line, settings.width
@@ -59,16 +76,7 @@ def process(source: str, settings: Counting = USUAL.counting, threaded: bool = T
             t1 = time.perf_counter()
             result = yolo.track(model, frame, settings.imgsz, settings.conf, settings.precision)
             t2 = time.perf_counter()
-            events = []
-            boxes = result.boxes
-            if boxes.id is not None:
-                for box, tid, cls in zip(boxes.xyxy.tolist(), boxes.id.int().tolist(),
-                                         boxes.cls.int().tolist()):
-                    center = ((box[0] + box[2]) / 2, (box[1] + box[3]) / 2)
-                    name = result.names[cls]
-                    direction = counter.update(tid, name, center)
-                    if direction:
-                        events.append(Event(round(time_s, 2), tid, name, direction))
+            events = crossed(counter, result, time_s)
             view = result.plot(line_width=2)
             cv2.line(view, tuple(map(int, start)), tuple(map(int, end)), (0, 255, 255), 3)
             t3 = time.perf_counter()

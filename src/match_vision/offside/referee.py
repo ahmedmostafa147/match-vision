@@ -195,125 +195,127 @@ class Case(BaseModel):
     hidden: bool = False  # an opponent nearer to the goal is outside the picture or covered
 
 
-def combine(answers: list[str]) -> str:
-    """One answer only if all are the same."""
-    return answers[0] if len(set(answers)) == 1 else "close"
-
-
 def cm(metres: float) -> str:
     return f"{metres:.1f} متر" if metres >= 1 else f"{metres * 100:.0f} سم"
+
+
+def check(name: str, state: str, text: str) -> dict:
+    """state: ok, bad (it objects), ask (a question to the user) or none (nothing to check with)."""
+    return {"name": name, "state": state, "text": text}
+
+
+def check_lines(marks: Marks, missing: list[int], bend: float, misfit: bool) -> dict:
+    if missing:
+        names = " و".join(str(i + 1) for i in missing)
+        return check("lines", "bad", f"مفيش خط أبيض عند خط {names}. قرّب النقطتين من نص الخط.")
+    if misfit:
+        return check("lines", "bad", "الخطوط مش بتتقابل في نقطة واحدة. واحد منهم مش موازي لخط المرمى.")
+    if bend > 1.5:
+        return check("lines", "ok", f"الخطوط راكبة على الدهان، بس العدسة حانياها {bend:.0f} بكسل، فوسّعنا هامش الغلط.")
+    if len(marks.lines) >= 3:
+        return check("lines", "ok", "الخطوط راكبة على الدهان وبتتقابل في نقطة واحدة.")
+    if any(l.metres is None for l in marks.lines):
+        return check("lines", "none",
+                     "فيه خط من علامات النجيلة، ومفيش خط تالت يأكد إنه موازي لخط المرمى. راجعه بنفسك.")
+    return check("lines", "ok", "الخطين راكبين على الدهان. خط تالت يأكد إنهم متوازيين.")
+
+
+def check_defender(case: Case, marks: Marks, sigma: list[float], people: np.ndarray, near: list[int]) -> dict:
+    """near: everybody nearer to the goal than the marked defender."""
+    ours = [i for i in near if case.theirs.get(i)]
+    opponents = len(ours) + case.hidden
+    if any(i not in case.theirs for i in near):
+        return check("defender", "ask", "فيه ناس أقرب للمرمى من المدافع. مين فيهم من الدفاع أو الحارس؟")
+    if opponents > 1 and level(marks, sigma, people[ours[1 - case.hidden]]):
+        return check("defender", "ok", "فيه مدافع تاني على نفس الخط تقريبًا، والحكم واحد مع الاتنين.")
+    if opponents > 1:
+        return check("defender", "bad",
+                     f"فيه {opponents} من الدفاع أقرب للمرمى منه، فهو مش آخر تاني لاعب. علّم اللي قبله.")
+    if not opponents:
+        return check("defender", "ask",
+                     "ده آخر واحد من الدفاع في الصورة، والمطلوب آخر تاني واحد. الحارس مستخبي أو برا الصورة؟")
+    return check("defender", "ok", "واحد بس من الدفاع أقرب منه للمرمى، فهو آخر تاني لاعب. اتأكد إن الحارس محسوب.")
+
+
+def check_ball(ball: Player | None, marks: Marks, sigma: list[float], result: dict) -> tuple[dict, dict]:
+    """The check, and what the ball makes of the answer: its verdict, side and agree."""
+    answer = {k: result[k] for k in ("verdict", "side", "agree")}
+    if ball is None:
+        return check("ball", "none", "راجع بنفسك: الكورة ورا المهاجم، والمهاجم في نص ملعب الخصم."), answer
+    behind = judge(marks.model_copy(update={"defender": ball}), sigma)
+    if "onside" in (result["side"], behind["side"]):  # one of the two is enough for no offside
+        answer["agree"] = max(r["agree"] for r in (result, behind) if r["side"] == "onside")
+        answer["side"] = "onside"
+    else:
+        answer["agree"] = min(result["agree"], behind["agree"])  # both are needed for offside
+    if behind["verdict"] == "onside" or (behind["verdict"] == "close" and result["verdict"] == "offside"):
+        answer["verdict"] = behind["verdict"]
+    text = {"offside": "الكورة ورا المهاجم.", "onside": "الكورة قدام المهاجم، فمفيش تسلل.",
+            "close": "المهاجم والكورة قريبين أوي من نفس الخط."}[behind["verdict"]]
+    return check("ball", "bad" if behind["verdict"] == "close" else "ok", text), answer
+
+
+def judge_moment(picture: Picture, image: np.ndarray, marks: Marks, sigma: list[float]) -> dict | None:
+    """The answer in a picture a moment earlier or later, or None if the marks cannot be followed."""
+    there = follow(picture, image, marks)
+    if there is None:
+        return None
+    there, sigma_there, missing, _ = on_paint(image, there)
+    return None if missing else judge(there, [max(a, b) for a, b in zip(sigma, sigma_there)])
+
+
+def check_moment(picture: Picture, moments: list[np.ndarray], marks: Marks, sigma: list[float], result: dict,
+                 verdict: str) -> dict:
+    """verdict: with the ball. Nobody is offside behind it, whatever the players do."""
+    if not moments:
+        return check("moment", "none", "صورة واحدة، فلحظة التمريرة مش متراجعة. حط الفيديو عشان نراجعها.")
+    others = [judge_moment(picture, image, marks, sigma) for image in moments]
+    if None in others or len(moments) < 2:
+        return check("moment", "none",
+                     "ما قدرناش نتابع اللاعبين في الصورة اللي قبل واللي بعد. راجع اللحظة بنفسك.")
+    change = ""
+    if result["gap"] is not None:
+        change = f" الفرق بيتغيّر {cm(max(abs(o['gap'] - result['gap']) for o in others))} في الصورة الواحدة."
+    if verdict == "onside" or all(o["verdict"] == result["verdict"] for o in others):
+        return check("moment", "ok", "الحكم ثابت في الصورة اللي قبل واللي بعد." + change)
+    return check("moment", "bad", "الحكم بيتغيّر لو اللحظة اتحركت صورة واحدة." + change)
+
+
+def check_second(image: np.ndarray, marks: Marks, second: Marks | None, result: dict) -> dict:
+    if second is None:
+        return check("second", "none", "خلّي حد تاني يعلّم من غير ما يشوف نتيجتك.")
+    second, sigma, missing, _ = on_paint(image, second)
+    other = judge(second, sigma)
+    if any(np.hypot(*np.subtract(getattr(marks, who).part, getattr(second, who).part)) > 0.02 * image.shape[1]
+           for who in ("defender", "attacker")):
+        return check("second", "bad", "التعليم التاني على لاعب تاني.")
+    if missing or other["misfit"] or other["verdict"] != result["verdict"]:
+        return check("second", "bad", "التعليم التاني طلّع نتيجة مختلفة.")
+    return check("second", "ok", "التعليم التاني طلّع نفس الحكم.")
+
+
+def final(verdict: str, checks: list[dict]) -> str:
+    """The verdict that is left after all checks."""
+    states = {c["name"]: c["state"] for c in checks}
+    if "bad" in (states["lines"], states["defender"]):
+        return "wrong"  # the marks are wrong: nothing to say about offside
+    if states["defender"] == "ask":
+        return "ask"
+    return "close" if "bad" in (states["moment"], states["second"]) else verdict
 
 
 def decide(case: Case, picture: Picture, before: np.ndarray | None = None,
            after: np.ndarray | None = None) -> dict:
     marks, sigma, missing, bend = on_paint(picture.image, case.marks)
     result = judge(marks, sigma)
-    checks: list[dict] = []
-
-    def check(name: str, state: str, text: str) -> None:
-        checks.append({"name": name, "state": state, "text": text})
-
-    # lines
-    if missing:
-        names = " و".join(str(i + 1) for i in missing)
-        check("lines", "bad", f"مفيش خط أبيض عند خط {names}. قرّب النقطتين من نص الخط.")
-    elif result["misfit"]:
-        check("lines", "bad", "الخطوط مش بتتقابل في نقطة واحدة. واحد منهم مش موازي لخط المرمى.")
-    elif bend > 1.5:
-        check("lines", "ok", f"الخطوط راكبة على الدهان، بس العدسة حانياها {bend:.0f} بكسل، فوسّعنا هامش الغلط.")
-    elif len(marks.lines) < 3 and any(l.metres is None for l in marks.lines):
-        check("lines", "none", "فيه خط من علامات النجيلة، ومفيش خط تالت يأكد إنه موازي لخط المرمى. راجعه بنفسك.")
-    elif len(marks.lines) < 3:
-        check("lines", "ok", "الخطين راكبين على الدهان. خط تالت يأكد إنهم متوازيين.")
-    else:
-        check("lines", "ok", "الخطوط راكبة على الدهان وبتتقابل في نقطة واحدة.")
-
-    # defender
     near = nearer_to_goal(picture.people, marks, np.array(result["vanish"]))
-    unknown = [i for i in near if i not in case.theirs]
-    ours = [i for i in near if case.theirs.get(i)]
-    opponents = len(ours) + case.hidden
-    if unknown:
-        check("defender", "ask", "فيه ناس أقرب للمرمى من المدافع. مين فيهم من الدفاع أو الحارس؟")
-    elif opponents > 1 and level(marks, sigma, picture.people[ours[1 - case.hidden]]):
-        check("defender", "ok", "فيه مدافع تاني على نفس الخط تقريبًا، والحكم واحد مع الاتنين.")
-    elif opponents > 1:
-        check("defender", "bad", f"فيه {opponents} من الدفاع أقرب للمرمى منه، فهو مش آخر تاني لاعب. علّم اللي قبله.")
-    elif not opponents:
-        check("defender", "ask",
-              "ده آخر واحد من الدفاع في الصورة، والمطلوب آخر تاني واحد. الحارس مستخبي أو برا الصورة؟")
-    else:
-        check("defender", "ok", "واحد بس من الدفاع أقرب منه للمرمى، فهو آخر تاني لاعب. اتأكد إن الحارس محسوب.")
-
-    answers, side, agree_on = [result["verdict"]], result["side"], result["agree"]
-
-    # ball
-    if case.ball:
-        ball = judge(marks.model_copy(update={"defender": case.ball}), sigma)
-        behind = ball["verdict"]
-        if "onside" in (side, ball["side"]):  # one of the two is enough for no offside
-            agree_on = max(r["agree"] for r in (result, ball) if r["side"] == "onside")
-            side = "onside"
-        else:
-            agree_on = min(agree_on, ball["agree"])  # both are needed for offside
-        check("ball", "bad" if behind == "close" else "ok",
-              {"offside": "الكورة ورا المهاجم.", "onside": "الكورة قدام المهاجم، فمفيش تسلل.",
-               "close": "المهاجم والكورة قريبين أوي من نفس الخط."}[behind])
-        if behind == "onside":
-            answers = ["onside"]
-        elif behind == "close" and answers == ["offside"]:
-            answers = ["close"]
-    else:
-        check("ball", "none", "راجع بنفسك: الكورة ورا المهاجم، والمهاجم في نص ملعب الخصم.")
-
-    # moment
+    ball, answer = check_ball(case.ball, marks, sigma, result)
     moments = [i for i in (before, after) if i is not None]
-    if not moments:
-        check("moment", "none", "صورة واحدة، فلحظة التمريرة مش متراجعة. حط الفيديو عشان نراجعها.")
-    else:
-        others = []
-        for image in moments:
-            there = follow(picture, image, marks)
-            if there is not None:
-                there, sigma_there, lost, _ = on_paint(image, there)
-                others.append(judge(there, [max(a, b) for a, b in zip(sigma, sigma_there)]) if not lost else None)
-            else:
-                others.append(None)
-        if None in others or len(moments) < 2:
-            check("moment", "none", "ما قدرناش نتابع اللاعبين في الصورة اللي قبل واللي بعد. راجع اللحظة بنفسك.")
-        else:
-            change = ""
-            if result["gap"] is not None:
-                change = f" الفرق بيتغيّر {cm(max(abs(o['gap'] - result['gap']) for o in others))} في الصورة الواحدة."
-            same = answers == ["onside"] or all(o["verdict"] == result["verdict"] for o in others)
-            check("moment", "ok" if same else "bad",
-                  ("الحكم ثابت في الصورة اللي قبل واللي بعد." if same
-                   else "الحكم بيتغيّر لو اللحظة اتحركت صورة واحدة.") + change)
-            if not same:
-                answers.append("close")
-
-    # second
-    if case.second:
-        second, sigma2, lost, _ = on_paint(picture.image, case.second)
-        other = judge(second, sigma2)
-        far = any(np.hypot(*np.subtract(getattr(marks, who).part, getattr(second, who).part))
-                  > 0.02 * picture.image.shape[1] for who in ("defender", "attacker"))
-        agree = not lost and not far and not other["misfit"] and other["verdict"] == result["verdict"]
-        check("second", "ok" if agree else "bad",
-              "التعليم التاني طلّع نفس الحكم." if agree else
-              "التعليم التاني على لاعب تاني." if far else "التعليم التاني طلّع نتيجة مختلفة.")
-        if not agree:
-            answers.append("close")
-    else:
-        check("second", "none", "خلّي حد تاني يعلّم من غير ما يشوف نتيجتك.")
-
-    states = {c["name"]: c["state"] for c in checks}
-    if states["lines"] == "bad" or states["defender"] == "bad":
-        verdict = "wrong"  # the marks are wrong: nothing to say about offside
-    elif states["defender"] == "ask":
-        verdict = "ask"
-    else:
-        verdict = combine(answers)
-    return result | {"verdict": verdict, "side": side, "agree": agree_on, "checks": checks,
-                     "marked": [l.points for l in marks.lines],
-                     "people": [{"id": i, "box": picture.people[i].round(1).tolist()} for i in near]}
+    checks = [check_lines(marks, missing, bend, result["misfit"]),
+              check_defender(case, marks, sigma, picture.people, near),
+              ball,
+              check_moment(picture, moments, marks, sigma, result, answer["verdict"]),
+              check_second(picture.image, marks, case.second, result)]
+    return result | answer | {
+        "verdict": final(answer["verdict"], checks), "checks": checks, "marked": [l.points for l in marks.lines],
+        "people": [{"id": i, "box": picture.people[i].round(1).tolist()} for i in near]}

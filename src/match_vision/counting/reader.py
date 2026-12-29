@@ -29,7 +29,7 @@ def read_frames(cap: cv2.VideoCapture, size: tuple[int, int],
         yield at, cv2.resize(frame, size)
 
 
-def prefetch(frames: Iterator, maxsize: int = 4) -> Iterator:
+def prefetch(frames: Iterator, maxsize: int = 4) -> Iterator:  # noqa: C901 - three short parts that share a queue
     """Run `frames` in a thread. The queue is bounded, so a slow model can't fill the RAM."""
     q: queue.Queue = queue.Queue(maxsize)
     stop = threading.Event()

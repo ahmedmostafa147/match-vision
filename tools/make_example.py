@@ -33,7 +33,8 @@ def level(ground: np.ndarray, grid: np.ndarray) -> np.ndarray:
     return camera.to_picture(fit.x[None], W, H)[0] @ np.linalg.inv(camera.to_picture(straight[None], *SIZE)[0])
 
 
-def main() -> None:
+def make_pictures() -> tuple[np.ndarray, np.ndarray]:
+    """Write the three moments. Returns the places of this picture in the askew one, and on the grass."""
     box = e.Box("left")
     grid = np.array([(x, y) for x in np.linspace(0, AREA, 12) for y in np.linspace(14, 53, 20)])
     flat = box.pixels(grid)
@@ -56,21 +57,28 @@ def main() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
     for name, image in images.items():
         cv2.imwrite(str(OUT / f"{name}.jpg"), image, [cv2.IMWRITE_JPEG_QUALITY, 92])
-    now = cv2.imread(str(OUT / "now.jpg"))
-    # marked as a visitor would: whole pixels, and the feet by eye on the enlarged picture
+    return back, ground
+
+
+def mark(back: np.ndarray, ground: np.ndarray) -> dict:
+    """Marks as a visitor would make them: whole pixels, and the feet by eye on the enlarged picture."""
     spot = lambda x, y: [[x, y], [x, y]]  # noqa: E731
     here = lambda *p: e.project(np.linalg.inv(back), [p])[0].round().astype(int).tolist()  # noqa: E731
     marks = {"goal": "left", "defender": spot(*here(806, 267)), "attacker": spot(*here(647, 290)),
              "lines": {str(m): e.project(np.linalg.inv(ground), [(m, a), (m, b)]).round().tolist()
                        for m, a, b in ((16.5, 17, 48), (5.5, 26, 42), (0, 17, 40))}}
     (OUT / "marks.json").write_text(json.dumps(marks), encoding="utf8")
+    return marks
 
+
+def ask(marks: dict, ground: np.ndarray) -> dict:
+    """What the program says about the example, next to the truth. Returns the answer to the marks."""
+    now, *around = (cv2.imread(str(OUT / f"{n}.jpg")) for n in ("now", "before", "after"))
     player = lambda who: {"part": marks[who][0], "ground": marks[who][1][1]}  # noqa: E731
     case = referee.Case(picture="", marks=Marks(
         goal="left", defender=player("defender"), attacker=player("attacker"),
         lines=[{"points": p, "metres": float(m)} for m, p in marks["lines"].items()]))
     shot = referee.Picture(now, find_people(now))
-    around = [cv2.imread(str(OUT / f"{n}.jpg")) for n in ("before", "after")]
     r = referee.decide(case, shot, *around)
     auto = scene.scene_of(shot)
     print('found by itself:', auto.sure, round(auto.camera.miss, 2), auto.camera.numbers)
@@ -88,9 +96,12 @@ def main() -> None:
     case.theirs = {i: i in whites for i in ids}
     r = referee.decide(case, shot, *around)
     print("answered:", r["verdict"], r["gap"], r["margin"], [(c["name"], c["state"], c["text"]) for c in r["checks"]])
+    return r
 
-    # the picture LinkedIn shows with a link, 1200 x 627
-    card = now.copy()
+
+def make_card(marks: dict, r: dict) -> None:
+    """The picture LinkedIn shows with a link, 1200 x 627."""
+    card = cv2.imread(str(OUT / "now.jpg"))
     for who, colour in (("defender", (255, 181, 77)), ("attacker", (77, 91, 255))):
         (x1, y1), (x2, y2) = r["lines"][who]["line"]
         cv2.line(card, (round(x1), round(y1)), (round(x2), round(y2)), colour, 3, cv2.LINE_AA)
@@ -98,6 +109,12 @@ def main() -> None:
     x, y, w = 330, 40, 800
     card = cv2.resize(card[y:y + round(w * 627 / 1200), x:x + w], (1200, 627), interpolation=cv2.INTER_CUBIC)
     cv2.imwrite(str(OUT / "card.jpg"), card, [cv2.IMWRITE_JPEG_QUALITY, 88])
+
+
+def main() -> None:
+    back, ground = make_pictures()
+    marks = mark(back, ground)
+    make_card(marks, ask(marks, ground))
 
 
 if __name__ == "__main__":

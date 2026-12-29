@@ -35,6 +35,7 @@ Never write a number that was not measured. State its conditions, and the comman
 - Server: `api.py` starts everything; `guard.py` refuses other web sites
 - `web/` and `tools/build_site.py`: the offside page as static files, with Python in the browser.
   These modules also run there, with OpenCV 4.11: `pitch.py`, `detection/onnx.py`, all of `offside/` but `page.py`
+- Ruff refuses functions with more than 50 statements or 10 branches (`PLR0915`, `C901`): split them by job
 
 ## Environment
 - Python 3.12. `uv sync --extra cu128` makes `.venv` from `uv.lock`; `--extra cpu` without a GPU

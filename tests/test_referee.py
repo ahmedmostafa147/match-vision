@@ -173,3 +173,17 @@ def test_a_picture_without_painted_lines(grass):
         m["lines"] = [{"points": [camera(x, 21), camera(x, 47)], "metres": None} for x in (11, 22)]
     r, states = decide(grass, change=stripes)
     assert (r["verdict"], r["gap"], states["lines"]) == ("offside", None, "none")
+
+
+OK = {"lines": "ok", "defender": "ok", "ball": "none", "moment": "none", "second": "none"}
+
+
+@pytest.mark.parametrize("states, verdict", [
+    ({}, "offside"),
+    ({"moment": "bad"}, "close"),
+    ({"second": "bad"}, "close"),
+    ({"defender": "ask", "second": "bad"}, "ask"),
+    ({"lines": "bad", "defender": "ask"}, "wrong"),  # a wrong mark comes before a question
+    ({"defender": "bad", "moment": "bad"}, "wrong")])
+def test_one_objection_is_enough(states, verdict):
+    assert referee.final("offside", [referee.check(name, state, "") for name, state in (OK | states).items()]) == verdict

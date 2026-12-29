@@ -19,6 +19,7 @@ CLICK = 2.0  # pixels, usual size of the mistake of one mark
 LEAN = 0.03  # a vertical body is this much off vertical in the picture, per pixel of height
 SURE = 0.99  # a side is named when this share of the moved marks agree
 TRIES = 2000
+MISFIT = 9.0  # three parallel lines miss one common point by more than 3 times the usual mistake
 
 
 def leaning(share: float) -> dict:
@@ -27,7 +28,7 @@ def leaning(share: float) -> dict:
     Exactly half is no offside: a player who is level is not offside.
     """
     return {"side": "offside" if share > .5 else "onside", "agree": round(max(share, 1 - share), 3)}
-MISFIT = 9.0  # three parallel lines miss one common point by more than 3 times the usual mistake
+
 
 XY = tuple[float, float]
 
@@ -94,64 +95,85 @@ def to_metres(x: np.ndarray, known_x: np.ndarray, metres: np.ndarray) -> np.ndar
     return (a[:, None] * x + b[:, None]) / (c[:, None] * x + 1)
 
 
-def judge(marks: Marks, sigma: list[float] | None = None) -> dict:
-    """sigma: usual mistake of each line's marks in pixels, when better than a hand's."""
+def refuse(marks: Marks) -> None:
+    """Say what is wrong with marks that cannot be right, before anything is computed from them."""
     lines = np.array([l.points for l in marks.lines], float)
     slope = lines[:, 1] - lines[:, 0]
     if (np.hypot(*slope.T) < 40).any():
         raise ValueError("النقطتين بتوع كل خط لازم يكونوا بعيد عن بعض")
     if (abs(slope[:, 1]) < 0.12 * abs(slope[:, 0])).any():
         raise ValueError("الخطوط دي نايمة في الصورة. محتاجين لقطة من جنب الملعب، مش من ورا المرمى")
-    people = (marks.defender, marks.attacker)
-    part, ground = np.array([p.part for p in people], float), np.array([p.ground for p in people])
-    if (ground < part[:, 1] - 1).any():
+    if any(p.ground < p.part[1] - 1 for p in (marks.defender, marks.attacker)):
         raise ValueError("نقطة الأرض لازم تكون تحت جسم اللاعب")
-
-    toward = -1 if marks.goal == "left" else 1
-    known = sorted((l.metres, i) for i, l in enumerate(marks.lines)
-                   if l.metres is not None)
-    if len({m for m, _ in known}) < len(known):
+    known = [l.metres for l in marks.lines if l.metres is not None]
+    if len(set(known)) < len(known):
         raise ValueError("فيه خطين متعلّمين بنفس النوع")
 
-    sigma = np.full(len(lines), CLICK) if sigma is None else np.array(sigma, float)
-    rng, row = np.random.default_rng(0), ground.mean()
+
+def moved_marks(lines: np.ndarray, part: np.ndarray, ground: np.ndarray,
+                sigma: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """TRIES times the lines (n, 2, 2) and the players' feet (2, 2), each a little wrong in its own way.
+
+    The first try is the marks as they are.
+    """
+    rng = np.random.default_rng(0)
     lines = lines + (rng.normal(0, 1, (TRIES, *lines.shape)) * sigma[:, None, None]
                      * (np.arange(TRIES) > 0)[:, None, None, None])
     shake = rng.normal(0, CLICK, (TRIES, 2, 2))
     shake[..., 0] += rng.normal(0, LEAN, (TRIES, 2)) * (ground - part[:, 1])
-    shake[0] = 0  # the first try is the marks as they are
-    feet = np.stack([part[:, 0], ground], 1) + shake
+    shake[0] = 0
+    return lines, np.stack([part[:, 0], ground], 1) + shake
+
+
+def gap_in_metres(marks: Marks, x: np.ndarray, known_x: np.ndarray) -> tuple[float | None, float | None]:
+    """How much nearer to the goal the attacker is, and how far off that may be. Needs three known lines."""
+    use = [i for i, l in enumerate(marks.lines) if l.metres is not None]
+    if len(use) < 3:
+        return None, None
+    place = to_metres(x, known_x[:, use], np.array([marks.lines[i].metres for i in use], float))
+    gaps = place[:, 0] - place[:, 1]  # distance to the goal line: smaller is nearer
+    low, high = np.quantile(gaps, [0.025, 0.975])
+    return round(float(gaps[0]), 2), round(float(high - low) / 2, 2)
+
+
+def to_draw(lines: np.ndarray, feet: np.ndarray, vanish: np.ndarray) -> dict:
+    """The offside line of each player as marked, and the band that holds 95% of the tries.
+
+    lines (n, 2, 2) as marked, feet (tries, 2, 2), vanish: the point as marked.
+    """
+    rows = np.r_[lines[..., 1].ravel(), feet[0, :, 1]]
+    top, bottom = rows.min() - 10, rows.max() + 0.15 * np.ptp(rows) + 10
+
+    def through(x: float, ground: float) -> list[list[float]]:
+        line = np.cross(vanish, [x, ground, 1])
+        return [[round(float(-(line[1] * y + line[2]) / line[0]), 1), round(float(y), 1)]
+                for y in (top, bottom)]
+
+    spread = np.quantile(feet[..., 0], [0.025, 0.975], axis=0) - feet[0, :, 0]
+    return {name: {"line": through(x, ground), "band": [through(x + s, ground) for s in spread[:, i]]}
+            for i, (name, (x, ground)) in enumerate(zip(("defender", "attacker"), feet[0]))}
+
+
+def judge(marks: Marks, sigma: list[float] | None = None) -> dict:
+    """sigma: usual mistake of each line's marks in pixels, when better than a hand's."""
+    refuse(marks)
+    people = (marks.defender, marks.attacker)
+    part, ground = np.array([p.part for p in people], float), np.array([p.ground for p in people])
+    sigma = np.full(len(marks.lines), CLICK) if sigma is None else np.array(sigma, float)
+    lines, feet = moved_marks(np.array([l.points for l in marks.lines], float), part, ground, sigma)
     vanish, miss = meeting_point(lines, sigma)
-    known_x, x = crossings(lines, feet, vanish, row)
+    known_x, x = crossings(lines, feet, vanish, ground.mean())
+
+    toward = -1 if marks.goal == "left" else 1
+    known = sorted((l.metres, i) for i, l in enumerate(marks.lines) if l.metres is not None)
     order = [known_x[0, i] * -toward for _, i in known]  # grows away from the goal
     if order != sorted(order):
         raise ValueError("ترتيب الخطوط مش راكب مع مكان المرمى. راجع نوع كل خط، والمرمى يمين ولا شمال")
 
     ahead = toward * (x[:, 1] - x[:, 0])  # pixels; above 0: the attacker is nearer to the goal
     share = float((ahead > 0).mean())
-    verdict = "offside" if share >= SURE else "onside" if share <= 1 - SURE else "close"
-
-    gap = margin = None
-    metres = [l.metres for l in marks.lines]
-    use = [i for i, m in enumerate(metres) if m is not None]
-    if len({metres[i] for i in use}) >= 3:
-        place = to_metres(x, known_x[:, use], np.array([metres[i] for i in use], float))
-        gaps = place[:, 0] - place[:, 1]  # distance to the goal line: smaller is nearer
-        low, high = np.quantile(gaps, [0.025, 0.975])
-        gap, margin = round(float(gaps[0]), 2), round(float(high - low) / 2, 2)
-
-    rows = np.r_[lines[0, :, :, 1].ravel(), ground]
-    top, bottom = rows.min() - 10, rows.max() + 0.15 * np.ptp(rows) + 10
-
-    def drawn(foot: np.ndarray) -> list[list[float]]:
-        line = np.cross(vanish[0], [*foot, 1])
-        return [[round(float(-(line[1] * y + line[2]) / line[0]), 1), round(float(y), 1)]
-                for y in (top, bottom)]
-
-    spread = np.quantile(feet[..., 0], [0.025, 0.975], axis=0) - part[:, 0]
-    return {"verdict": verdict, **leaning(share), "gap": gap, "margin": margin,
+    gap, margin = gap_in_metres(marks, x, known_x)
+    return {"verdict": "offside" if share >= SURE else "onside" if share <= 1 - SURE else "close",
+            **leaning(share), "gap": gap, "margin": margin,
             "misfit": len(marks.lines) > 2 and bool(miss[0] > MISFIT), "vanish": vanish[0].tolist(),
-            "lines": {name: {"line": drawn(np.array([part[i, 0], ground[i]])),
-                             "band": [drawn(np.array([part[i, 0] + s, ground[i]])) for s in spread[:, i]]}
-                      for i, name in enumerate(("defender", "attacker"))}}
-
+            "lines": to_draw(lines[0], feet, vanish[0])}
