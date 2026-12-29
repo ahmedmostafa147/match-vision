@@ -8,6 +8,7 @@ import numpy as np
 import torch
 from ultralytics import YOLO
 
+from etv.config import USUAL, Counting
 from etv.counter import LineCounter
 from etv.reader import prefetch, read_frames
 
@@ -33,11 +34,7 @@ class FrameResult:
     time_s: float = 0.0  # in the video
 
 
-def process(source: str, line: tuple[float, float, float, float] = (0, 0.6, 1, 0.6),
-            model_path: str = "models/yolo11n.pt", conf: float = 0.3,
-            imgsz: int = 640, width: int = 1280,
-            threaded: bool = True, precision: int = 32) -> Iterator[FrameResult]:
-    """Line coordinates are fractions of the frame (0 to 1). `precision`: bits, 16 or 32, on a GPU."""
+def process(source: str, settings: Counting = USUAL.counting, threaded: bool = True) -> Iterator[FrameResult]:
     cap = cv2.VideoCapture(int(source) if source.isdigit() else source)
     frames = None
     try:
@@ -49,10 +46,11 @@ def process(source: str, line: tuple[float, float, float, float] = (0, 0.6, 1, 0
             raise ValueError("Video has no readable frames")
         fps = cap.get(cv2.CAP_PROP_FPS) or 30
         total = max(0, int(cap.get(cv2.CAP_PROP_FRAME_COUNT)))
-        w, h = width, round(src_h * width / src_w / 2) * 2
+        line, w = settings.line, settings.width
+        h = round(src_h * w / src_w / 2) * 2
         start, end = (line[0] * w, line[1] * h), (line[2] * w, line[3] * h)
         counter = LineCounter(start, end)
-        model = YOLO(model_path)  # a new model per video, so track IDs start fresh
+        model = YOLO(settings.model)  # a new model per video, so track IDs start fresh
         frames = read_frames(cap, (w, h), fps)
         if threaded:
             frames = prefetch(frames)
@@ -61,8 +59,8 @@ def process(source: str, line: tuple[float, float, float, float] = (0, 0.6, 1, 0
             t1 = time.perf_counter()
             # Frames arrive one at a time, so persist=True keeps the tracker's memory.
             result = model.track(frame, persist=True, tracker="bytetrack.yaml",
-                                 classes=VEHICLES, conf=conf, imgsz=imgsz,
-                                 quantize=precision if torch.cuda.is_available() else 32,
+                                 classes=VEHICLES, conf=settings.conf, imgsz=settings.imgsz,
+                                 quantize=settings.precision if torch.cuda.is_available() else 32,
                                  verbose=False)[0]
             t2 = time.perf_counter()
             events = []

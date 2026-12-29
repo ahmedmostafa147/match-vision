@@ -23,7 +23,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel
 
-from etv import review
+from etv import config, review
 from etv.matches import Match
 from etv.pitch import LANDMARKS, MARKINGS, Pitch
 
@@ -275,7 +275,7 @@ def run(match_id: str, info: dict, job: Job) -> None:
                 shutil.rmtree(out)
             out.mkdir(parents=True)
             match = Match.analyse(out, source / info["video"], source / "keypoints.json",
-                                  info["title"], step("detect"))
+                                  info["title"], step("detect"), config.current())
             step("cut")(0, len(match.clips))
             match.cut_all(step("cut"))
             match.save()

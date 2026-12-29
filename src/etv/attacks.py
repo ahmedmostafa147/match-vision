@@ -3,9 +3,11 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from etv.config import USUAL
+
 # Tuned on the first half of the SoccerTrack v2 match 118575, from video.
 # Do not change them to fit a match they are measured on.
-SHARE = 0.14  # attacks are the 14% of the match when the players are nearest to a goal
+# Attacks are the 14% of the match when the players are nearest to a goal: `share` in config.py.
 GAP = 0.02  # from the limit that starts an attack to the one that ends it
 RANGE = (0.66, 0.76)  # the limit stays here, for short videos and matches without attacks
 
@@ -28,14 +30,14 @@ def smooth(x: list[float], hz: float, seconds: float) -> np.ndarray:
     return np.convolve(np.pad(x, n // 2, mode="edge"), np.ones(n) / n, mode="valid")
 
 
-def limits(x: list[float], hz: float) -> dict[str, float]:
+def limits(x: list[float], hz: float, share: float = USUAL.attacks.share) -> dict[str, float]:
     """Settings for find_attacks(), taken from the match itself.
 
     A fixed limit loses attacks when all places are half a metre off, and they are: every
     analyst marks the pitch a little differently. A share of the time does not move with them.
     """
     x = smooth(x, hz, 1.0)
-    enter = float(np.quantile(np.maximum(x, 1 - x), 1 - SHARE).clip(*RANGE)) if len(x) else RANGE[1]
+    enter = float(np.quantile(np.maximum(x, 1 - x), 1 - share).clip(*RANGE)) if len(x) else RANGE[1]
     return {"enter": enter, "leave": enter - GAP, "min_s": 2, "before_s": 10}
 
 

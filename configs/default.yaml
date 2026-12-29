@@ -1,0 +1,20 @@
+# Every setting, with its usual value. Copy the lines you want to change into a file of your own:
+#   python tools/count_vehicles.py --source traffic.mp4 --config my.yaml
+# An option on the command line, like --imgsz 960, wins over the file.
+# For the server, name the file in the variable ETV_CONFIG before it starts.
+
+counting:                       # vehicles that cross a line
+  model: models/yolo11n.pt
+  conf: 0.3                     # least confidence of a vehicle
+  imgsz: 640                    # larger finds far vehicles, and is slower
+  precision: 32                 # bits, 16 or 32, on a GPU
+  width: 1280                   # frames are resized to this width first
+  line: [0, 0.6, 1, 0.6]        # x1, y1, x2, y2 as fractions of the frame
+
+players:                        # players in the panorama of a match
+  model: models/yolo11n.pt
+  imgsz: 4096                   # another value means looking at the whole video again
+  conf: 0.25                    # least confidence of a player, 0.1 or more
+
+attacks:
+  share: 0.14                   # part of the match that counts as attack; more gives more clips

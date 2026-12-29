@@ -1,0 +1,3 @@
+# The clip data/raw/city.mp4, and the line of eval/city_truth.csv
+counting:
+  line: [0, 0.65, 1, 0.65]

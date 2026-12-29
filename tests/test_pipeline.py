@@ -8,6 +8,7 @@ import pytest
 import torch
 
 from etv import pipeline
+from etv.config import Counting
 from etv.reader import read_frames
 
 
@@ -49,7 +50,7 @@ def no_weights(monkeypatch):
 def test_a_crossing_has_the_time_of_its_picture(tmp_path, threaded):
     slow = [i / 10 for i in range(5)]  # 10 frames per second, then 50
     times = slow + [.5 + i / 50 for i in range(25)]
-    seen = list(pipeline.process(film(tmp_path / "v.mp4", times), width=64, threaded=threaded))
+    seen = list(pipeline.process(film(tmp_path / "v.mp4", times), Counting(width=64), threaded))
     assert [r.time_s for r in seen] == pytest.approx(times, abs=.002)
     (crossing,) = [(r.index, e) for r in seen for e in r.events]
     assert crossing[1].time_s == pytest.approx(times[crossing[0]], abs=.01)
@@ -81,5 +82,5 @@ def test_precision_is_given_to_the_model_only_on_a_gpu(tmp_path, monkeypatch):
     video = film(tmp_path / "v.mp4", [0, .1])
     for gpu, asked, given in ((True, 16, 16), (True, 32, 32), (False, 16, 32)):
         monkeypatch.setattr(torch.cuda, "is_available", lambda gpu=gpu: gpu)
-        list(pipeline.process(video, width=64, precision=asked))
+        list(pipeline.process(video, Counting(width=64, precision=asked)))
         assert Model.last.settings["quantize"] == given

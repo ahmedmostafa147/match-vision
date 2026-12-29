@@ -10,7 +10,7 @@ import sys
 import time
 from pathlib import Path
 
-from etv import log
+from etv import config, log
 from etv.matches import Match
 
 
@@ -19,14 +19,19 @@ def main() -> None:
     parser.add_argument("--video", type=Path, required=True)
     parser.add_argument("--keypoints", type=Path, required=True)
     parser.add_argument("--out", type=Path)
+    parser.add_argument("--config", type=Path, metavar="FILE", help="YAML file with settings, see configs/")
     args = parser.parse_args()
     log.setup()
+    try:
+        settings = config.load(args.config)
+    except ValueError as error:
+        parser.error(str(error))
     out = args.out or Path("runs/clips") / args.video.stem
     if (out / "clips.json").exists():
         sys.exit(f"{out} was made before and may hold review decisions. "
                  "Delete the folder, or choose another with --out.")
     out.mkdir(parents=True, exist_ok=True)
-    match = Match.analyse(out, args.video, args.keypoints, args.video.stem)
+    match = Match.analyse(out, args.video, args.keypoints, args.video.stem, settings=settings)
     began = time.time()
     match.cut_all()
     match.save()

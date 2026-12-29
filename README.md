@@ -78,6 +78,16 @@ Without the server:
 ```
 The first writes to `runs/clips/`, the second `annotated.mp4`, `events.csv` and `summary.json` to `runs/count/`.
 
+### Settings
+[configs/default.yaml](configs/default.yaml) lists every setting with its usual value. Put the ones you want
+to change in a file of your own:
+```bash
+.venv/Scripts/python tools/count_vehicles.py --source traffic.mp4 --config my.yaml --imgsz 960
+```
+An option on the command line wins over the file, and a misspelled or impossible value stops the program.
+The server reads the file named in the variable `ETV_CONFIG`; the counting page still sends its own line.
+The results above are for the usual values.
+
 ## Measure again
 Get the data first: [docs/data.md](docs/data.md).
 ```bash
@@ -85,7 +95,7 @@ Get the data first: [docs/data.md](docs/data.md).
 .venv/Scripts/python tools/evaluate_attacks.py --tune 118575 --test 117093
 .venv/Scripts/python tools/evaluate_camera.py tv 40 13
 .venv/Scripts/python tools/evaluate_camera.py here 30 13
-.venv/Scripts/python tools/count_vehicles.py --source data/raw/city.mp4 --line 0 0.65 1 0.65 --imgsz 640 --out runs/city
+.venv/Scripts/python tools/count_vehicles.py --source data/raw/city.mp4 --config configs/city.yaml --out runs/city
 .venv/Scripts/python tools/evaluate_count.py --truth eval/city_truth.csv --pred runs/city/events.csv --until 19.6 --tolerance 0.3
 ```
 The first run on the video took 18 minutes on a GTX 1650 that was also busy with other programs; the detections are then kept in `runs/`.

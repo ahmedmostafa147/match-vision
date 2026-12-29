@@ -16,6 +16,7 @@ from scipy.optimize import linear_sum_assignment
 
 from etv import log
 from etv.attacks import find_attacks, limits
+from etv.config import Players, load, parse
 from etv.players import HZ, average_x, detect_once, on_pitch, read_pitch
 from etv.soccertrack import FPS, load_match, read_players
 from evaluate_attacks import measure, show, tune
@@ -73,15 +74,13 @@ def main() -> None:
     parser.add_argument("--match", default="118575")
     parser.add_argument("--half", type=int, choices=(1, 2), default=1)
     parser.add_argument("--video", type=Path)
-    parser.add_argument("--model", default="models/yolo11n.pt")
-    parser.add_argument("--imgsz", type=int, default=4096)
-    parser.add_argument("--conf", type=float, default=0.25)
     parser.add_argument("--from-minute", type=float, default=0)
     parser.add_argument("--to-minute", type=float, default=1e6)
     parser.add_argument("--tune", action="store_true")
     add_json(parser)
-    args = parser.parse_args()
+    args, settings = parse(parser, Players)
     log.setup()
+    args.share = load(args.config).attacks.share
     video = args.video or args.root / f"mot/clips/{args.match}.mp4"
 
     raw = args.root / "raw" / args.match
@@ -89,7 +88,7 @@ def main() -> None:
               args.root / f"bas/{args.match}/{args.match}_12_class_events.json",
               args.root / f"ball/{args.match}_{('1st', '2nd')[args.half - 1]}_ball.npz")
     pitch = read_pitch(raw / f"{args.match}_keypoints.json")
-    _, found = on_pitch(detect_once(video, pitch.crop(), args.model, args.imgsz), pitch, args.conf)
+    _, found = on_pitch(detect_once(video, pitch.crop(), settings.model, settings.imgsz), pitch, settings.conf)
     count = len(found)
 
     half = load_match(args.root, args.match)[args.half - 1]
@@ -137,9 +136,9 @@ def main() -> None:
             print(f"{name:12}", *result[name])
         save(args, result, *inputs)
         return
-    for name, x, used in (("true places, their own limits", true_x, limits(true_x, half.hz)),
+    for name, x, used in (("true places, their own limits", true_x, limits(true_x, half.hz, args.share)),
                           ("video, limits from step 2", video_x, STEP_2),
-                          ("video, limits of the whole video", video_x, limits(whole, HZ))):
+                          ("video, limits of the whole video", video_x, limits(whole, HZ, args.share))):
         half.players = x
         result[name] = measure([half], **used) | {"limits": used}
         show(name, result[name])

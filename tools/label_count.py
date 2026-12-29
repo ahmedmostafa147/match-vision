@@ -1,7 +1,7 @@
 """Count vehicles by hand: press a key when a vehicle's CENTER crosses the line.
 
     python tools/label_count.py --source data/raw/street.mp4 --out data/processed/street_truth.csv
-Do this before looking at the model's result. Use the same --line for both.
+Do this before looking at the model's result. Use the same --line or --config for both.
 """
 import argparse
 import csv
@@ -11,6 +11,7 @@ from pathlib import Path
 
 import cv2
 
+from etv.config import Counting, parse
 from etv.reader import seconds
 
 KEYS = {"c": "car", "m": "motorcycle", "b": "bus", "t": "truck", "y": "bicycle",
@@ -23,10 +24,8 @@ def main() -> None:
     p = argparse.ArgumentParser()
     p.add_argument("--source", required=True)
     p.add_argument("--out", required=True)
-    p.add_argument("--line", type=float, nargs=4, default=[0, 0.6, 1, 0.6],
-                   metavar=("X1", "Y1", "X2", "Y2"), help="line as fractions of the frame")
     p.add_argument("--speed", type=float, default=0.5, help="playback speed")
-    args = p.parse_args()
+    args, settings = parse(p, Counting, only=("line",))
 
     out = Path(args.out)
     if out.exists():
@@ -37,7 +36,7 @@ def main() -> None:
         sys.exit("Cannot read the video")
     fps = cap.get(cv2.CAP_PROP_FPS) or 30
     w, h = 1280, round(frame.shape[0] * 1280 / frame.shape[1])
-    x1, y1, x2, y2 = (round(v * s) for v, s in zip(args.line, (w, h, w, h)))
+    x1, y1, x2, y2 = (round(v * s) for v, s in zip(settings.line, (w, h, w, h)))
     length = max(1.0, ((x2 - x1) ** 2 + (y2 - y1) ** 2) ** 0.5)
     mid = ((x1 + x2) // 2, (y1 + y2) // 2)
     # The "in" side is where counter.side() is positive.

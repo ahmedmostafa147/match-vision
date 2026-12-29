@@ -2,7 +2,8 @@
 
     python -m uvicorn etv.api:app --app-dir src
 Then open http://127.0.0.1:8000 (traffic) or http://127.0.0.1:8000/review (match clips,
-with links to /new for another match and /offside for the offside line)
+with links to /new for another match and /offside for the offside line).
+The variable ETV_CONFIG may name a YAML file with settings, see config.py.
 """
 import contextlib
 import csv
@@ -21,8 +22,8 @@ from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse, Response, StreamingResponse
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
+from etv import config, offside_api, pipeline, review, uploads
 from etv import log as logs
-from etv import offside_api, pipeline, review, uploads
 from etv.guard import HOSTS, SameOrigin
 from etv.players import gpu
 
@@ -37,10 +38,12 @@ log = logging.getLogger(__name__)
 @contextlib.asynccontextmanager
 async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     logs.setup()
+    config.current()  # a mistake in the file stops the start, not the first job
     yield
 
 
 app = FastAPI(title="match-vision", lifespan=lifespan)
+LINE = config.USUAL.counting.line
 app.add_middleware(SameOrigin)
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=HOSTS)
 app.include_router(review.router)
@@ -83,7 +86,7 @@ def run(job: Job, path: Path, line: tuple[float, float, float, float]) -> None:
             job.status = "running"
             log.info("counting %s started", job.id)
             t0 = time.perf_counter()
-            frames = pipeline.process(str(path), line)
+            frames = pipeline.process(str(path), config.current().counting.model_copy(update={"line": line}))
             try:
                 for fr in frames:
                     job.events.extend(fr.events)
@@ -120,9 +123,9 @@ def dashboard() -> FileResponse:
 
 
 @app.post("/api/jobs", status_code=201)
-def create_job(file: UploadFile = File(), x1: float = Form(0, ge=0, le=1),
-               y1: float = Form(0.6, ge=0, le=1), x2: float = Form(1, ge=0, le=1),
-               y2: float = Form(0.6, ge=0, le=1)) -> dict:
+def create_job(file: UploadFile = File(), x1: float = Form(LINE[0], ge=0, le=1),
+               y1: float = Form(LINE[1], ge=0, le=1), x2: float = Form(LINE[2], ge=0, le=1),
+               y2: float = Form(LINE[3], ge=0, le=1)) -> dict:
     ext = Path(file.filename or "").suffix.lower()
     if ext not in EXTENSIONS:
         raise HTTPException(415, f"Use one of: {', '.join(sorted(EXTENSIONS))}")

@@ -12,6 +12,7 @@ from pathlib import Path
 
 import cv2
 
+from etv.config import Counting, parse
 from etv.pipeline import process
 from record import made_with, write
 
@@ -19,24 +20,16 @@ from record import made_with, write
 def main() -> None:
     p = argparse.ArgumentParser()
     p.add_argument("--source", required=True, help="video path, stream URL or webcam index")
-    p.add_argument("--model", default="models/yolo11n.pt")
-    p.add_argument("--conf", type=float, default=0.3)
-    p.add_argument("--imgsz", type=int, default=640)
-    p.add_argument("--precision", type=int, choices=(16, 32), default=32, help="bits, on a GPU")
-    p.add_argument("--width", type=int, default=1280, help="resize frames to this width")
-    p.add_argument("--line", type=float, nargs=4, default=[0, 0.6, 1, 0.6],
-                   metavar=("X1", "Y1", "X2", "Y2"), help="line as fractions of the frame")
     p.add_argument("--max-frames", type=int, default=0)
     p.add_argument("--out", default="runs/count")
     p.add_argument("--show", action="store_true")
-    args = p.parse_args()
+    args, settings = parse(p, Counting)
 
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     counts = {"in": Counter(), "out": Counter()}
     events, frames, writer, t0 = [], 0, None, time.perf_counter()
-    for fr in process(args.source, tuple(args.line), args.model, args.conf,
-                      args.imgsz, args.width, precision=args.precision):
+    for fr in process(args.source, settings):
         frames += 1
         for e in fr.events:
             counts[e.direction][e.cls] += 1
