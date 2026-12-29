@@ -16,7 +16,7 @@ import numpy as np
 
 from etv.attacks import Attack, find_attacks, limits
 from etv.clips import camera_path, cut
-from etv.players import HZ, Progress, average_x, detect_once, on_pitch, print_progress, read_pitch
+from etv.players import HZ, Progress, average_x, detect_once, log_progress, on_pitch, read_pitch
 
 
 @dataclass
@@ -42,7 +42,7 @@ class Match:
 
     @classmethod
     def analyse(cls, folder: Path, video: Path, keypoints: Path, title: str = "",
-                progress: Progress = print_progress) -> "Match":
+                progress: Progress = log_progress) -> "Match":
         """Find the attacks. The clip files do not exist yet: call cut_all()."""
         metres = find_players(video, keypoints, progress).metres
         x = average_x(metres)
@@ -88,7 +88,7 @@ class Match:
             raise
         return out.name
 
-    def cut_all(self, progress: Progress = print_progress) -> None:
+    def cut_all(self, progress: Progress = log_progress) -> None:
         """Write the file of every clip. Two at a time: decoding already uses every core."""
         with ThreadPoolExecutor(2) as pool:
             files = pool.map(lambda c: self.cut(c, c.start, c.end), self.clips)
@@ -107,7 +107,7 @@ class Seen(NamedTuple):
     pitch_rows: tuple[float, float]
 
 
-def find_players(video: Path, keypoints: Path, progress: Progress = print_progress) -> Seen:
+def find_players(video: Path, keypoints: Path, progress: Progress = log_progress) -> Seen:
     with av.open(str(video)) as v:
         size = w, _ = v.streams.video[0].cctx.width, v.streams.video[0].cctx.height
     pitch = read_pitch(keypoints, size)

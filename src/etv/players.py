@@ -1,6 +1,7 @@
 """Find the players of a panoramic match video: where in the image, and where on the pitch."""
 import hashlib
 import json
+import logging
 import os
 import threading
 from collections.abc import Callable
@@ -11,6 +12,8 @@ import numpy as np
 
 from etv.pitch import Pitch
 
+log = logging.getLogger(__name__)
+
 HZ = 5  # images looked at per second
 LEAST = 0.1  # confidence; on_pitch() chooses again, so this only has to be low enough
 PIECE = 1024 ** 2
@@ -18,13 +21,13 @@ gpu = threading.Lock()  # a 4 GB card handles one video at a time
 Progress = Callable[[int, int], None]  # images done, images in the video
 
 
-def print_progress(done: int, total: int) -> None:
+def log_progress(done: int, total: int) -> None:
     if done % 500 == 0 or done == total:
-        print(f"{done} of {total} images", flush=True)
+        log.info("%d of %d", done, total)
 
 
 def detect(video: Path, rows: tuple[int, int], model: str = "models/yolo11n.pt", imgsz: int = 4096,
-           progress: Progress = print_progress) -> np.ndarray:
+           progress: Progress = log_progress) -> np.ndarray:
     """One row per person: image number, foot x, foot y, confidence. `rows` is Pitch.crop().
 
     Image n is the first frame at or after n / HZ seconds. Counting frames instead would
@@ -69,7 +72,7 @@ def fingerprint(path: Path) -> str:
 
 
 def detect_once(video: Path, rows: tuple[int, int], model: str = "models/yolo11n.pt", imgsz: int = 4096,
-                progress: Progress = print_progress) -> np.ndarray:
+                progress: Progress = log_progress) -> np.ndarray:
     """detect(), saved in runs/ so that only the first call for a video is slow.
 
     The file is named after everything that changes the result, so it is never used for another
@@ -80,7 +83,10 @@ def detect_once(video: Path, rows: tuple[int, int], model: str = "models/yolo11n
                  "model": fingerprint(model) if Path(model).is_file() else str(model)}
     key = hashlib.sha256(json.dumps(made_with, sort_keys=True).encode()).hexdigest()[:16]
     saved = Path("runs") / f"players_{key}.npy"
-    if not saved.exists():
+    if saved.exists():
+        log.info("using the players saved in %s", saved)
+    else:
+        log.info("looking for players in %s", Path(video).name)
         saved.parent.mkdir(exist_ok=True)
         part = saved.with_suffix(".part.npy")
         np.save(part, detect(video, rows, model, imgsz, progress))

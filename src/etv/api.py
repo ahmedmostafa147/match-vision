@@ -4,13 +4,15 @@
 Then open http://127.0.0.1:8000 (traffic) or http://127.0.0.1:8000/review (match clips,
 with links to /new for another match and /offside for the offside line)
 """
+import contextlib
 import csv
 import io
+import logging
 import threading
 import time
 import uuid
 from collections import OrderedDict
-from collections.abc import Iterator
+from collections.abc import AsyncIterator, Iterator
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
@@ -19,6 +21,7 @@ from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse, Response, StreamingResponse
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
+from etv import log as logs
 from etv import offside_api, pipeline, review, uploads
 from etv.guard import HOSTS, SameOrigin
 from etv.players import gpu
@@ -28,7 +31,16 @@ EXTENSIONS = {".mp4", ".mov", ".avi", ".mkv", ".webm"}
 MAX_BYTES = 500 * 1024 * 1024
 MAX_JOBS = 20  # finished jobs kept in memory
 
-app = FastAPI(title="match-vision")
+log = logging.getLogger(__name__)
+
+
+@contextlib.asynccontextmanager
+async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    logs.setup()
+    yield
+
+
+app = FastAPI(title="match-vision", lifespan=lifespan)
 app.add_middleware(SameOrigin)
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=HOSTS)
 app.include_router(review.router)
@@ -69,6 +81,7 @@ def run(job: Job, path: Path, line: tuple[float, float, float, float]) -> None:
                 job.status = "cancelled"
                 return
             job.status = "running"
+            log.info("counting %s started", job.id)
             t0 = time.perf_counter()
             frames = pipeline.process(str(path), line)
             try:
@@ -86,7 +99,10 @@ def run(job: Job, path: Path, line: tuple[float, float, float, float]) -> None:
             if not job.frame:
                 raise ValueError("Video has no readable frames")
             job.status = "cancelled" if job.cancel else "done"
-    except Exception as exc:  # report it to the dashboard instead of dying silently
+            log.info("counting %s %s: %d frames, %d vehicles, %.1f FPS",
+                     job.id, job.status, job.frame, len(job.events), job.fps)
+    except Exception as exc:  # the dashboard shows the message, the log also says where it happened
+        log.exception("counting %s failed", job.id)
         job.error, job.status = str(exc), "failed"
     finally:
         path.unlink(missing_ok=True)

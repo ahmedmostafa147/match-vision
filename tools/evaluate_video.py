@@ -14,6 +14,7 @@ from pathlib import Path
 import numpy as np
 from scipy.optimize import linear_sum_assignment
 
+from etv import log
 from etv.attacks import find_attacks, limits
 from etv.players import HZ, average_x, detect_once, on_pitch, read_pitch
 from etv.soccertrack import FPS, load_match, read_players
@@ -80,6 +81,7 @@ def main() -> None:
     parser.add_argument("--tune", action="store_true")
     add_json(parser)
     args = parser.parse_args()
+    log.setup()
     video = args.video or args.root / f"mot/clips/{args.match}.mp4"
 
     raw = args.root / "raw" / args.match

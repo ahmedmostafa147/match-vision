@@ -10,6 +10,7 @@ import sys
 import time
 from pathlib import Path
 
+from etv import log
 from etv.matches import Match
 
 
@@ -19,6 +20,7 @@ def main() -> None:
     parser.add_argument("--keypoints", type=Path, required=True)
     parser.add_argument("--out", type=Path)
     args = parser.parse_args()
+    log.setup()
     out = args.out or Path("runs/clips") / args.video.stem
     if (out / "clips.json").exists():
         sys.exit(f"{out} was made before and may hold review decisions. "

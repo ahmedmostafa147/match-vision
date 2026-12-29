@@ -7,15 +7,29 @@ import cv2
 import numpy as np
 
 
-def read_frames(cap: cv2.VideoCapture, size: tuple[int, int]) -> Iterator[np.ndarray]:
+def seconds(cap: cv2.VideoCapture, last: float, fps: float) -> float:
+    """When the picture just read is shown. `last` is the answer for the one before it.
+
+    Phones and streams do not keep a steady rate, so the number of the picture does not tell.
+    A source that does not know its time, like some webcams, is taken to be steady.
+    """
+    now = cap.get(cv2.CAP_PROP_POS_MSEC) / 1000
+    return now if now > last else last + 1 / fps
+
+
+def read_frames(cap: cv2.VideoCapture, size: tuple[int, int],
+                fps: float) -> Iterator[tuple[float, np.ndarray]]:
+    """Each picture with its time in seconds."""
+    at = -1 / fps
     while True:
         ok, frame = cap.read()
         if not ok:
             return
-        yield cv2.resize(frame, size)
+        at = seconds(cap, at, fps)
+        yield at, cv2.resize(frame, size)
 
 
-def prefetch(frames: Iterator[np.ndarray], maxsize: int = 4) -> Iterator[np.ndarray]:
+def prefetch(frames: Iterator, maxsize: int = 4) -> Iterator:
     """Run `frames` in a thread. The queue is bounded, so a slow model can't fill the RAM."""
     q: queue.Queue = queue.Queue(maxsize)
     stop = threading.Event()

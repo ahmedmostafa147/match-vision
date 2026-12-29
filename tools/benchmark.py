@@ -20,6 +20,7 @@ def main() -> None:
     p.add_argument("--source", default="data/raw/vehicles.mp4")
     p.add_argument("--model", default="models/yolo11n.pt")
     p.add_argument("--imgsz", type=int, default=640)
+    p.add_argument("--precision", type=int, choices=(16, 32), default=32, help="bits, on a GPU")
     p.add_argument("--no-thread", action="store_true")
     p.add_argument("--warmup", type=int, default=30)
     add_json(p)
@@ -28,7 +29,7 @@ def main() -> None:
     total, counts, n, writer, start = Counter(), Counter(), 0, None, 0.0
     with tempfile.TemporaryDirectory() as tmp:
         for fr in process(args.source, model_path=args.model, imgsz=args.imgsz,
-                          threaded=not args.no_thread):
+                          threaded=not args.no_thread, precision=args.precision):
             counts.update(e.direction for e in fr.events)
             t = time.perf_counter()
             if writer is None:

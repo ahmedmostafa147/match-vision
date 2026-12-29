@@ -36,7 +36,7 @@ def main() -> None:
         stream=True,
         persist=True,
         verbose=False,
-        quantize=16,  # FP16 on GPU
+        quantize=32,
     ):
         frame = result.plot()
 

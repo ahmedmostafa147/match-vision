@@ -13,14 +13,24 @@
 |---|---|---|---|---|
 | Players in a panorama | person | 4096 | 0.1 saved, 0.25 used | FP32 |
 | Offside picture | person | 1920 | 0.15 | FP32, on the CPU |
-| Vehicles | bicycle, car, motorcycle, bus, truck | 640 | 0.3 | FP16 on a GPU |
+| Vehicles | bicycle, car, motorcycle, bus, truck | 640 | 0.3 | FP32 |
 
-FP16 gave NaN boxes at 4096 on a GTX 1650. It was not seen at 640, but that was not tested on purpose.
+FP16 gave NaN boxes at 4096 on a GTX 1650. For vehicles it was compared with FP32 on the same card, on the
+city clip (`count_vehicles.py` and `benchmark.py`, `--precision 16` or `32`):
+
+| | FP16 | FP32 |
+|---|---|---|
+| Matched of 142 at 640 | 117 | 118 |
+| Matched of 142 at 960 | 135 | 134 |
+| Speed at 640, two runs each, nothing else measured at the time | 35.6 and 35.7 FPS | 39.6 and 38.9 FPS |
+| NaN boxes at 640, 960 and 1280, 59 images each | 0 | not counted |
+
+So FP32 is the default. Other cards may be faster with FP16; that was not measured.
 
 ## Measured
 - **Players:** 89.2% of 316,140 were found within 3 m of their true place, with 3.0 extra people per
   image (referees and others). The median mistake was 0.82 m. One half of one match (118575).
-- **Vehicles:** 117 of 142 crossings at 640 and 135 at 960, no extra ones. One 20 s clip.
+- **Vehicles:** 118 of 142 crossings at 640 and 134 at 960, no extra ones. One 20 s clip.
 - mAP was not measured: there are no labelled boxes for either use.
 
 ## Known weaknesses

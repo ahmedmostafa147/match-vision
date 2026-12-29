@@ -2,6 +2,7 @@
 import contextlib
 import csv
 import io
+import logging
 import os
 import tempfile
 import threading
@@ -20,6 +21,7 @@ from etv.matches import Clip, Match
 MATCHES = Path("runs/clips")
 MIN_S, MAX_S = 2, 180  # length of a clip
 
+log = logging.getLogger(__name__)
 router = APIRouter()
 state = threading.Lock()  # held while clips.json is read, changed and written back
 cutter = threading.Lock()  # one clip at a time: decoding already uses every core
@@ -69,7 +71,8 @@ def recut(name: str, clip_id: int, start: float, end: float) -> None:
             del cutting[key]
         with contextlib.suppress(OSError):  # still being played; a leftover file is harmless
             (match.folder / old).unlink(missing_ok=True)
-    except Exception as exc:  # show it on the page instead of dying silently
+    except Exception as exc:  # the page shows the message, the log also says where it happened
+        log.exception("cutting clip %d of %s again failed", clip_id, name)
         cutting[key] = str(exc) or type(exc).__name__
 
 

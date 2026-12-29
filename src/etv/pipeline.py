@@ -30,13 +30,14 @@ class FrameResult:
     image: np.ndarray
     events: list[Event]  # crossings in this frame only
     ms: dict[str, float] = field(default_factory=dict)  # time per stage
+    time_s: float = 0.0  # in the video
 
 
 def process(source: str, line: tuple[float, float, float, float] = (0, 0.6, 1, 0.6),
             model_path: str = "models/yolo11n.pt", conf: float = 0.3,
             imgsz: int = 640, width: int = 1280,
-            threaded: bool = True) -> Iterator[FrameResult]:
-    """Line coordinates are fractions of the frame (0 to 1)."""
+            threaded: bool = True, precision: int = 32) -> Iterator[FrameResult]:
+    """Line coordinates are fractions of the frame (0 to 1). `precision`: bits, 16 or 32, on a GPU."""
     cap = cv2.VideoCapture(int(source) if source.isdigit() else source)
     frames = None
     try:
@@ -52,16 +53,16 @@ def process(source: str, line: tuple[float, float, float, float] = (0, 0.6, 1, 0
         start, end = (line[0] * w, line[1] * h), (line[2] * w, line[3] * h)
         counter = LineCounter(start, end)
         model = YOLO(model_path)  # a new model per video, so track IDs start fresh
-        frames = read_frames(cap, (w, h))
+        frames = read_frames(cap, (w, h), fps)
         if threaded:
             frames = prefetch(frames)
         index, t0 = 0, time.perf_counter()
-        for frame in frames:
+        for time_s, frame in frames:
             t1 = time.perf_counter()
             # Frames arrive one at a time, so persist=True keeps the tracker's memory.
             result = model.track(frame, persist=True, tracker="bytetrack.yaml",
                                  classes=VEHICLES, conf=conf, imgsz=imgsz,
-                                 quantize=16 if torch.cuda.is_available() else None,
+                                 quantize=precision if torch.cuda.is_available() else 32,
                                  verbose=False)[0]
             t2 = time.perf_counter()
             events = []
@@ -73,12 +74,12 @@ def process(source: str, line: tuple[float, float, float, float] = (0, 0.6, 1, 0
                     name = result.names[cls]
                     direction = counter.update(tid, name, center)
                     if direction:
-                        events.append(Event(round(index / fps, 2), tid, name, direction))
+                        events.append(Event(round(time_s, 2), tid, name, direction))
             view = result.plot(line_width=2)
             cv2.line(view, tuple(map(int, start)), tuple(map(int, end)), (0, 255, 255), 3)
             t3 = time.perf_counter()
             ms = {"read": (t1 - t0) * 1e3, "model": (t2 - t1) * 1e3, "draw": (t3 - t2) * 1e3}
-            yield FrameResult(index, total, fps, view, events, ms)
+            yield FrameResult(index, total, fps, view, events, ms, time_s)
             index, t0 = index + 1, time.perf_counter()
     finally:
         if frames is not None:

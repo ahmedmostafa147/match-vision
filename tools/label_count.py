@@ -11,6 +11,8 @@ from pathlib import Path
 
 import cv2
 
+from etv.reader import seconds
+
 KEYS = {"c": "car", "m": "motorcycle", "b": "bus", "t": "truck", "y": "bicycle",
         "k": "tuktuk", "i": "microbus"}
 HELP = "small = IN, CAPITAL = OUT | " + " ".join(f"{k}:{v}" for k, v in KEYS.items())
@@ -42,9 +44,9 @@ def main() -> None:
     tip = (round(mid[0] - (y2 - y1) * 60 / length), round(mid[1] + (x2 - x1) * 60 / length))
 
     events: list[tuple[float, str, str]] = []
-    index, paused = 0, False
+    index, paused, at = 0, False, 0.0
     while ok:
-        start, now = time.perf_counter(), round(index / fps, 2)
+        start, now = time.perf_counter(), round(at, 2)
         view = cv2.resize(frame, (w, h))
         cv2.line(view, (x1, y1), (x2, y2), (0, 255, 255), 2)
         cv2.arrowedLine(view, mid, tip, (0, 255, 0), 3)
@@ -68,19 +70,21 @@ def main() -> None:
             index = max(0, index - round(2 * fps))
             cap.set(cv2.CAP_PROP_POS_FRAMES, index)
             ok, frame = cap.read()
+            at = seconds(cap, -1 / fps, fps)
             continue
         elif char and char.lower() in KEYS:
             events.append((now, KEYS[char.lower()], "in" if char.islower() else "out"))
         if not paused:
             ok, frame = cap.read()
             index += 1
+            at = seconds(cap, at, fps) if ok else at
     cap.release()
     cv2.destroyAllWindows()
 
     out.parent.mkdir(parents=True, exist_ok=True)
     with open(out, "w", newline="", encoding="utf-8") as f:
         csv.writer(f).writerows([["time_s", "class", "direction"], *sorted(events)])
-    print(f"{len(events)} crossings -> {out}  (stopped at {index / fps:.1f}s)")
+    print(f"{len(events)} crossings -> {out}  (stopped at {at:.1f}s)")
 
 
 if __name__ == "__main__":

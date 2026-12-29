@@ -5,6 +5,7 @@ Everything the user did is on disk, so a restart loses only the analysis that wa
 It is finished when runs/clips/<id>/clips.json exists; the review page takes over from there.
 """
 import json
+import logging
 import os
 import re
 import shutil
@@ -34,6 +35,7 @@ PIECE = 4 * 1024 ** 2
 MIN_POINTS = 8
 WRONG = 0.01  # of the image width, from the marked point to where the others put it
 
+log = logging.getLogger(__name__)
 router = APIRouter()
 one_match = threading.Lock()  # one analysis at a time
 # Held from asking whether a match may change until it has changed. Without it two quick clicks on
@@ -267,6 +269,7 @@ def run(match_id: str, info: dict, job: Job) -> None:
         with one_match:
             if job.cancel:
                 raise Cancelled
+            log.info("match %s started", match_id)
             step("detect")(0, 0)  # loading the model takes a while too
             if out.exists():  # clips of an earlier try that was stopped
                 shutil.rmtree(out)
@@ -276,13 +279,16 @@ def run(match_id: str, info: dict, job: Job) -> None:
             step("cut")(0, len(match.clips))
             match.cut_all(step("cut"))
             match.save()
-    except Exception as exc:  # show it on the page instead of dying silently
+    except Exception as exc:  # the page shows the message, the log also says where it happened
         shutil.rmtree(out, ignore_errors=True)
         if isinstance(exc, Cancelled):
+            log.info("match %s stopped by the user", match_id)
             del jobs[match_id]
         else:
+            log.exception("match %s failed while: %s", match_id, job.step)
             job.error = str(exc) or type(exc).__name__
     else:
+        log.info("match %s done: %d clips", match_id, len(match.clips))
         del jobs[match_id]
 
 

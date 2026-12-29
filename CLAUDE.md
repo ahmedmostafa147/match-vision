@@ -32,7 +32,9 @@ Never write a number that was not measured. State its conditions, and the comman
 - Python 3.12. `uv sync --extra cu128` makes `.venv` from `uv.lock`; `--extra cpu` without a GPU
 - New package: add it to `pyproject.toml`, then `uv lock`, then the same `uv sync`
 - Never a plain `uv run` or `uv sync` here: without the extra they replace PyTorch
-- Ultralytics: use `quantize=16`; `half=True` is deprecated and prints a warning every frame.
-  At imgsz 4096 FP16 gave NaN boxes on a GTX 1650, so `players.py` uses FP32
+- Ultralytics: everything runs in FP32. On a GTX 1650 FP16 was slower, and gave NaN boxes at imgsz 4096.
+  To try it use `quantize=16`; `half=True` is deprecated and prints a warning every frame
+- Messages go through `logging` (`log.py`); only results of tools are printed
+- The time of a picture comes from the video, never from its number: phones do not keep a steady rate
 - `data/`, `models/` and `runs/` are git-ignored; `docs/data.md` says how to get them
 - Expected count on `vehicles.mp4` with the default line: in = 5 car + 2 truck, out = 3 car
