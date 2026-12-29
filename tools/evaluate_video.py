@@ -9,17 +9,15 @@ Usage:
 Detections are saved in runs/, so only the first run of a video is slow.
 """
 import argparse
-import sys
 from pathlib import Path
 
 import numpy as np
 from scipy.optimize import linear_sum_assignment
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-from etv.attacks import find_attacks, limits  # noqa: E402
-from etv.players import HZ, average_x, detect_once, on_pitch, read_pitch  # noqa: E402
-from etv.soccertrack import FPS, load_match, read_players  # noqa: E402
-from evaluate_attacks import measure, show, tune  # noqa: E402
+from etv.attacks import find_attacks, limits
+from etv.players import HZ, average_x, detect_once, on_pitch, read_pitch
+from etv.soccertrack import FPS, load_match, read_players
+from evaluate_attacks import measure, show, tune
 
 STEP = FPS // HZ  # video frames from one image to the next
 MATCHED = 3.0  # metres

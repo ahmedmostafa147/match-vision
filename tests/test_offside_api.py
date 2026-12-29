@@ -2,10 +2,10 @@ import cv2
 import numpy as np
 import pytest
 from fastapi.testclient import TestClient
-from test_offside import marks
-from test_referee import ATTACKER, DEFENDER, KEEPER, draw
 
 from etv import api, offside_api
+from test_offside import marks
+from test_referee import ATTACKER, DEFENDER, KEEPER, draw
 
 
 @pytest.fixture(scope="module")

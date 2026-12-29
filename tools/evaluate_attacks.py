@@ -8,12 +8,10 @@ before any detection error from video is added.
 """
 import argparse
 import itertools
-import sys
 from pathlib import Path
 
 import numpy as np
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from etv.attacks import Attack, find_attacks, score
 from etv.soccertrack import Half, load_match
 

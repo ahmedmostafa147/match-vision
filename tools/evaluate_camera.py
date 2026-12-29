@@ -24,7 +24,6 @@ for name in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS"):  # one thread per pictu
 import cv2  # noqa: E402
 import numpy as np  # noqa: E402
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from etv import camera, scene  # noqa: E402
 from etv.players import read_pitch  # noqa: E402
 

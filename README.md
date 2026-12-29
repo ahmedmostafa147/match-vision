@@ -7,9 +7,15 @@ counting, speed estimation and alerts, running at 25+ FPS on a GTX 1650.
 
 ## Setup
 ```bash
-uv venv .venv --python 3.12
-uv pip install --python .venv torch torchvision --index-url https://download.pytorch.org/whl/cu128
-uv pip install --python .venv -r requirements.txt
+uv sync --extra cu128    # NVIDIA GPU; without one: uv sync --extra cpu
+```
+This makes `.venv` with the exact versions of `uv.lock`. Use `.venv/Scripts/python` (Linux:
+`.venv/bin/python`) as below: a plain `uv run` leaves the extra out and replaces PyTorch.
+
+Checks, the same as on GitHub:
+```bash
+.venv/Scripts/ruff check
+.venv/Scripts/python -m pytest -q
 ```
 
 ## Quick demo

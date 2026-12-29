@@ -6,10 +6,8 @@ Both files need the columns time_s, class, direction.
 """
 import argparse
 import sys
-from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-from etv.evaluate import load, match  # noqa: E402
+from etv.evaluate import load, match
 
 
 def row(name: str, truth: int, pred: int) -> str:

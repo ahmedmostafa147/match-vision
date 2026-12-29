@@ -16,11 +16,10 @@ import cv2
 import numpy as np
 from scipy.optimize import least_squares
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-from etv import referee  # noqa: E402
-from etv.offside import Line, Marks, Player, judge  # noqa: E402
-from etv.offside_api import find_people  # noqa: E402
-from etv.paint import find_line, snap  # noqa: E402
+from etv import referee
+from etv.offside import Line, Marks, Player, judge
+from etv.offside_api import find_people
+from etv.paint import find_line
 
 ROOT = Path("data/raw/soccertrack_v2")
 VIDEO = ROOT / "videos/118575/118575_panorama_1st_half.mp4"

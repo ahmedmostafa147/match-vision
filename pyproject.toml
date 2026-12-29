@@ -1,3 +1,73 @@
+[project]
+name = "etv"
+version = "0.1.0"
+description = "Attack clips and offside checks from football video, and vehicle counting"
+requires-python = ">=3.12"
+# The oldest versions here are the ones it was tested with; uv.lock holds the exact ones.
+dependencies = [
+    "av>=19.1,<20",
+    "fastapi>=0.168.4,<1",
+    "lap>=0.5.14,<0.6",  # ByteTrack; Ultralytics would install it by itself on the first run
+    "numpy>=2.5,<3",
+    "opencv-python>=5.1,<6",
+    "pydantic>=2.14,<3",
+    "python-multipart>=0.0.37",  # uploads by form
+    "scipy>=1.18,<2",
+    "starlette>=1.11,<2",
+    "torch",
+    "ultralytics>=8.4.242,<9",  # `quantize=` is not in older ones
+    "uvicorn>=0.58,<1",
+]
+
+[project.optional-dependencies]  # choose one: where PyTorch comes from
+cpu = ["torch", "torchvision"]
+cu128 = ["torch", "torchvision"]
+# makes models/yolo11n.onnx for tools/build_site.py
+export = ["onnx==1.24.0"]
+
+[dependency-groups]
+dev = ["httpx>=0.29,<1", "pytest>=9.2,<10", "ruff==0.17.8"]
+
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[tool.uv]
+conflicts = [[{ extra = "cpu" }, { extra = "cu128" }]]
+constraint-dependencies = ["torch==2.11.0", "torchvision==0.26.0"]
+
+[tool.uv.sources]
+torch = [{ index = "pytorch-cpu", extra = "cpu" }, { index = "pytorch-cu128", extra = "cu128" }]
+torchvision = [{ index = "pytorch-cpu", extra = "cpu" }, { index = "pytorch-cu128", extra = "cu128" }]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[[tool.uv.index]]
+name = "pytorch-cu128"
+url = "https://download.pytorch.org/whl/cu128"
+explicit = true
+
 [tool.pytest.ini_options]
-pythonpath = ["src"]
 testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 120
+src = ["src", "tools", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "W", "F", "I", "B", "UP", "SIM", "RUF100"]
+ignore = [
+    "B905",  # zip() without strict=
+    "E741",  # `l` is a line of the pitch here
+    "SIM300",  # `0 <= start and end <= length` reads better as it is
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tools/*" = ["E501"]  # tables printed by one line each
+"tests/*" = ["E501"]
+
+[tool.ruff.lint.flake8-bugbear]
+extend-immutable-calls = ["fastapi.File", "fastapi.Form"]

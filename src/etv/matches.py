@@ -90,7 +90,7 @@ class Match:
         with ThreadPoolExecutor(2) as pool:
             files = pool.map(lambda c: self.cut(c, c.start, c.end), self.clips)
             try:
-                for n, (clip, clip.file) in enumerate(zip(self.clips, files), 1):
+                for n, (clip, clip.file) in enumerate(zip(self.clips, files), 1):  # noqa: B007
                     progress(n, len(self.clips))
             except BaseException:
                 pool.shutdown(cancel_futures=True)

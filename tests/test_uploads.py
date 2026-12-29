@@ -1,3 +1,4 @@
+import contextlib
 import json
 import threading
 import time
@@ -174,10 +175,8 @@ def test_starting_twice_at_once_runs_one_analysis(client, film, monkeypatch):
     both, check = threading.Barrier(2), uploads.check
 
     def slow(*args):  # holds the first request until the second one is just as far, if it can be
-        try:
+        with contextlib.suppress(threading.BrokenBarrierError):
             both.wait(0.5)
-        except threading.BrokenBarrierError:
-            pass
         return check(*args)
     monkeypatch.setattr(uploads, "check", slow)
     with ThreadPoolExecutor(2) as pool:

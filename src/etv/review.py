@@ -1,4 +1,5 @@
 """Review page: watch the clips, keep or drop them, move their start and end, download."""
+import contextlib
 import csv
 import io
 import os
@@ -66,10 +67,8 @@ def recut(name: str, clip_id: int, start: float, end: float) -> None:
             old, clip.file, clip.start, clip.end = clip.file, file, start, end
             match.save()
             del cutting[key]
-        try:
+        with contextlib.suppress(OSError):  # still being played; a leftover file is harmless
             (match.folder / old).unlink(missing_ok=True)
-        except OSError:
-            pass  # still being played; a leftover file is harmless
     except Exception as exc:  # show it on the page instead of dying silently
         cutting[key] = str(exc) or type(exc).__name__
 

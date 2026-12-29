@@ -6,18 +6,16 @@ The panorama itself hangs askew by about 18 degrees, so the picture is then leve
 turning a camera on its spot is a projective change too.
 """
 import json
-import sys
 from pathlib import Path
 
 import cv2
 import numpy as np
 from scipy.optimize import least_squares
 
-sys.path.insert(0, str(Path(__file__).parent))
-import evaluate_offside as e  # noqa: E402
-from etv import camera, referee, scene  # noqa: E402
-from etv.offside import Marks  # noqa: E402
-from etv.offside_api import find_people  # noqa: E402
+import evaluate_offside as e
+from etv import camera, referee, scene
+from etv.offside import Marks
+from etv.offside_api import find_people
 
 SECOND, OUT = 1856.0, Path("web/example")
 W, H = 1280, 600
@@ -36,7 +34,6 @@ def level(ground: np.ndarray, grid: np.ndarray) -> np.ndarray:
 
 def main() -> None:
     box = e.Box("left")
-    corners = [(0, 14), (0, 53), (16.5, 14), (16.5, 53)]
     grid = np.array([(x, y) for x in np.linspace(0, 16.5, 12) for y in np.linspace(14, 53, 20)])
     flat = box.pixels(grid)
     pano = np.stack([cv2.remap(m, *flat.T.astype(np.float32)[:, None], cv2.INTER_LINEAR)[0] for m in box.straight], 1)

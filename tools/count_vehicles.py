@@ -6,15 +6,13 @@ Writes an annotated video, an events CSV and a summary JSON to --out.
 import argparse
 import csv
 import json
-import sys
 import time
 from collections import Counter
 from pathlib import Path
 
 import cv2
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-from etv.pipeline import process  # noqa: E402
+from etv.pipeline import process
 
 
 def main() -> None:

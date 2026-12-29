@@ -240,7 +240,8 @@ def decide(case: Case, picture: Picture, before: np.ndarray | None = None,
     elif opponents > 1:
         check("defender", "bad", f"فيه {opponents} من الدفاع أقرب للمرمى منه، فهو مش آخر تاني لاعب. علّم اللي قبله.")
     elif not opponents:
-        check("defender", "ask", "ده آخر واحد من الدفاع في الصورة، والمطلوب آخر تاني واحد. الحارس مستخبي أو برا الصورة؟")
+        check("defender", "ask",
+              "ده آخر واحد من الدفاع في الصورة، والمطلوب آخر تاني واحد. الحارس مستخبي أو برا الصورة؟")
     else:
         check("defender", "ok", "واحد بس من الدفاع أقرب منه للمرمى، فهو آخر تاني لاعب. اتأكد إن الحارس محسوب.")
 

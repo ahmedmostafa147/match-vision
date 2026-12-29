@@ -230,7 +230,8 @@ class Search:
         with np.errstate(all="ignore"):
             g = np.linalg.inv(h) @ self.points
             x, y = (np.nan_to_num(g[:, i] / g[:, 2], nan=-1e3, posinf=1e3, neginf=-1e3) for i in (0, 1))
-        outside = (np.maximum(-EDGE - x, x - LENGTH - EDGE).clip(0, 25) + np.maximum(-EDGE - y, y - WIDTH - EDGE).clip(0, 25))
+        outside = (np.maximum(-EDGE - x, x - LENGTH - EDGE).clip(0, 25)
+                   + np.maximum(-EDGE - y, y - WIDTH - EDGE).clip(0, 25))
         away = look_up(self.to_line, (x + EDGE) * CELLS, (y + EDGE) * CELLS) + outside
         far = np.sqrt((x - c[:, 3:4]) ** 2 + (y - c[:, 4:5]) ** 2 + c[:, 5:6] ** 2).clip(5, 400)
         # pixels of one metre there: the mean of along and across the view
@@ -366,7 +367,8 @@ def straight(mask: np.ndarray, most: int = 10) -> np.ndarray:
         tried.append((paint, np.array([middle + (q - middle) @ way * way for q in (a, b)])))
     lines = []
     for _, new in sorted(tried, key=lambda q: -q[0]):
-        if all(abs((new - o[0]) @ [o[0, 1] - o[1, 1], o[1, 0] - o[0, 0]]).max() > 9 * np.hypot(*(o[1] - o[0])) for o in lines):
+        if all(abs((new - o[0]) @ [o[0, 1] - o[1, 1], o[1, 0] - o[0, 0]]).max() > 9 * np.hypot(*(o[1] - o[0]))
+               for o in lines):
             lines.append(new)
     return np.reshape(lines[:most], (-1, 2, 2))
 
@@ -451,7 +453,8 @@ def from_lines(lines: np.ndarray, wide: float, tall: float) -> Known:
     px, py, p0 = p10[good] * k[:, 0], p01[good] * k[:, 1], -p00[good] * k[:, 2]
     unit = np.stack([px - p0, py - p0, p0], -1)
     xs, ys = ACROSS, ALONG
-    box = np.array([(a, b, c, d) for i, a in enumerate(xs) for b in xs[i + 1:] for j, c in enumerate(ys) for d in ys[j + 1:]])
+    box = np.array([(a, b, c, d) for i, a in enumerate(xs) for b in xs[i + 1:]
+                    for j, c in enumerate(ys) for d in ys[j + 1:]])
     h1 = (unit[:, None, :, 0] / (box[:, 1] - box[:, 0])[:, None]).reshape(-1, 3)
     h2 = (unit[:, None, :, 1] / (box[:, 3] - box[:, 2])[:, None]).reshape(-1, 3)
     h3 = (unit[:, None, :, 2] - unit[:, None, :, 0] * (box[:, 0] / (box[:, 1] - box[:, 0]))[:, None]
@@ -477,8 +480,10 @@ def from_lines(lines: np.ndarray, wide: float, tall: float) -> Known:
     with np.errstate(all="ignore"):
         aim = place + ahead * (-place[:, 2] / ahead[:, 2])[:, None]
     c = np.c_[zoom[keep], aim[:, :2], place, np.arctan2(-r3[:, 0], -r3[:, 1])]
-    fine = (ahead[:, 2] < -.02) & (place[:, 2] > 3) & (place[:, 2] < 60) & (place[:, 1] < 0) & (abs(aim[:, :2]) < 140).all(1)
-    fine &= (place[:, 0] > -30) & (place[:, 0] < LENGTH + 30) & (place[:, 1] > -160) & (aim[:, 1] > place[:, 1]) & (abs(c[:, 6]) < .1)
+    fine = (ahead[:, 2] < -.02) & (place[:, 2] > 3) & (place[:, 2] < 60) & (place[:, 1] < 0)
+    fine &= (abs(aim[:, :2]) < 140).all(1)
+    fine &= (place[:, 0] > -30) & (place[:, 0] < LENGTH + 30) & (place[:, 1] > -160)
+    fine &= (aim[:, 1] > place[:, 1]) & (abs(c[:, 6]) < .1)
     one = np.ones(len(box))
     names = np.stack([np.stack([one, 0 * one, -box[:, 0]], 1), np.stack([one, 0 * one, -box[:, 1]], 1),
                       np.stack([0 * one, one, -box[:, 2]], 1), np.stack([0 * one, one, -box[:, 3]], 1)], 1)
@@ -575,7 +580,7 @@ def locate(image: np.ndarray, people: np.ndarray) -> Camera | None:
         c = c[s.score(c, soft / 2).argsort()[:keep]]
     s.detail(400, 1.5)
     ends = []
-    for c in (c, known):  # apart, so that the rough ones stay as rivals for `lead`
+    for c in (c, known):  # noqa: B020 - apart, so that the rough ones stay as rivals for `lead`
         for soft, rounds, keep in ((10, 5, 25), (5, 5, 12), (3, 8, 12)):
             if len(c):
                 c, score = s.better(c, soft, rounds)
