@@ -16,14 +16,14 @@ Put these files under `data/raw/soccertrack_v2/`, with the same paths as in the 
 |---|---|
 | `bas/<match>/*_12_class_events.json`, `raw/<match>/*_tracker_box_data.xml`, `ball/<match>_*.npz` of 118575 and 117093 | `evaluate_attacks.py` |
 | all of `raw/118575/` and `videos/118575/118575_panorama_1st_half.mp4` | the video, pitch and offside measurements |
-| `raw/117093/117093_keypoints.json` and `videos/117093/117093_panorama_1st_half.mp4` | `evaluate_video.py --match 117093`, the match that nothing was tuned on |
+| `raw/117093/117093_keypoints.json` and `videos/117093/117093_panorama_1st_half.mp4` | `evaluate_video.py --match 117093`, the second match |
 | `mot/clips/118575.mp4` | `evaluate_video.py` without `--video`, a clip of 4 minutes |
 
 ### How the matches are used
 | Match | Use |
 |---|---|
 | 118575 | limits and settings are chosen on it, so its results are optimistic |
-| 117093 | measured only: with the true positions, and from the video of its first half |
+| 117093 | no number is chosen on it, but its first result led to leaving out people at the far touchline, so it is no clean test of that |
 | 128057, 132831 | the official test matches: not used for anything |
 
 The pictures of `evaluate_camera.py` are all cut from the first half of 118575 with one calibration,

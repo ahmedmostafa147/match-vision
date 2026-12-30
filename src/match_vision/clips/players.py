@@ -19,6 +19,9 @@ log = logging.getLogger(__name__)
 HZ = 5  # images looked at per second
 LEAST = 0.1  # confidence; on_pitch() chooses again, so this only has to be low enough
 PIECE = 1024 ** 2
+# Metres from the far touchline. Substitutes and officials stand there, and pull the average towards them.
+# Chosen on the first half of match 118575: the error of the average stops falling at 2 m.
+FAR_LINE = 2.0
 Progress = Callable[[int, int], None]  # images done, images in the video
 
 
@@ -111,6 +114,11 @@ def on_pitch(rows: np.ndarray, pitch: Panorama,
     return np.split(rows[:, 1:3], cuts), np.split(m, cuts)
 
 
-def average_x(metres: list[np.ndarray]) -> np.ndarray:
-    """The attack signal: average place along the pitch, 0..1, NaN when nobody was found."""
-    return np.array([m[:, 0].mean() / LENGTH if len(m) else np.nan for m in metres])
+def average_x(metres: list[np.ndarray], far_line: float = FAR_LINE) -> np.ndarray:
+    """The attack signal: average place along the pitch, 0..1, NaN when nobody was found.
+
+    Nobody within `far_line` metres of the far touchline counts. A winger there is lost too, but only for
+    the average: on_pitch() keeps everybody, so the camera of the clips still sees them.
+    """
+    inside = [m[m[:, 1] >= far_line, 0] for m in metres]
+    return np.array([x.mean() / LENGTH if len(x) else np.nan for x in inside])

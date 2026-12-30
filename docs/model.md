@@ -49,8 +49,9 @@ So FP32 is the default. Other cards may be faster with FP16; that was not measur
 - In a crowd in front of the goal, players hidden behind others are missed. That moves the average
   place of the players away from the goal, just when it matters most.
 - It does not tell players from referees or people beside the pitch. The pitch lines remove most of them, but not
-  those at the touchline: in match 117093 they pulled the average place 5 m back when play was near the right goal, and
-  the clips held 24 of 41 shots, goals and crosses.
+  those at the touchline. So nobody within 2 m of the far touchline counts when attacks are looked for, not even a
+  winger. On the match that the 2 m were chosen on (118575) the median error of the average place fell from 1.17 to
+  0.72 m, and on 117093 from 2.43 to 1.13 m (`evaluate_video.py`, and with `--far-line -1`).
 - Far vehicles are missed at 640, and cars, buses and trucks are confused with each other.
 - Only day-time video was tried.
 

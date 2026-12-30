@@ -5,6 +5,7 @@ Usage:
     python tools/evaluate_video.py --video data/raw/soccertrack_v2/videos/118575/118575_panorama_1st_half.mp4
     ... --from-minute 40.1    # only the part of the video that the limits were not tuned on
     ... --tune                # search for new limits, only on a match kept for tuning
+    ... --far-line -1         # count the people at the far touchline too, to see what leaving them out gives
 
 Detections are saved in runs/, so only the first run of a video is slow.
 """
@@ -17,7 +18,7 @@ from scipy.optimize import linear_sum_assignment
 from evaluate_attacks import measure, show, tune
 from match_vision import log
 from match_vision.clips.attacks import find_attacks, limits
-from match_vision.clips.players import HZ, average_x, detect_once, on_pitch, read_pitch
+from match_vision.clips.players import FAR_LINE, HZ, average_x, detect_once, on_pitch, read_pitch
 from match_vision.clips.soccertrack import FPS, Half, load_match, read_players
 from match_vision.config import Players, load, parse
 from match_vision.pitch import LENGTH
@@ -25,7 +26,6 @@ from record import add_json, save
 
 STEP = FPS // HZ  # video frames from one image to the next
 MATCHED = 3.0  # metres
-FAR_LINE = 2.0  # metres: closer to the far touchline than this counts as standing at it
 LONG = 5 * 60  # seconds: a shorter video has too few attacks for percentages
 KICK_OFF = 251  # the tracker counts from this frame
 STEP_2 = {"enter": 0.72, "leave": 0.68, "min_s": 1}  # tuned on the true positions of 118575
@@ -99,12 +99,12 @@ def shift(video_x: np.ndarray, true_x: np.ndarray) -> dict[str, float]:
             for side, near in (("left", true_x < .4), ("right", true_x > .6))}
 
 
-def on_the_clock(found: list[np.ndarray], frames: np.ndarray, length: int) -> np.ndarray:
-    """The average place from the video, on the clock of the true positions: one sample every STEP frames."""
+def on_the_clock(x: np.ndarray, frames: np.ndarray, length: int) -> np.ndarray:
+    """x, the average place from the video, on the clock of the true positions: one sample every STEP frames."""
     signal = np.full(length, np.nan)
-    for x, n in zip(average_x(found), np.round((frames - KICK_OFF) / STEP).astype(int)):
+    for place, n in zip(x, np.round((frames - KICK_OFF) / STEP).astype(int)):
         if 0 <= n < length:
-            signal[n] = x
+            signal[n] = place
     return signal
 
 
@@ -150,6 +150,8 @@ def options() -> tuple[argparse.Namespace, Players]:
     parser.add_argument("--video", type=Path)
     parser.add_argument("--from-minute", type=float, default=0)
     parser.add_argument("--to-minute", type=float, default=1e6)
+    parser.add_argument("--far-line", type=float, default=FAR_LINE, metavar="M",
+                        help="people this near to the far touchline do not count in the average (usual: %(default)g)")
     parser.add_argument("--tune", action="store_true")
     add_json(parser)
     args, settings = parse(parser, Players)
@@ -165,7 +167,7 @@ def main() -> None:
     keypoints, tracker = raw / f"{args.match}_keypoints.json", raw / f"{args.match}_tracker_box_data.xml"
     pitch = read_pitch(keypoints)
     _, found = on_pitch(detect_once(video, pitch.crop(), settings.model, settings.imgsz), pitch, settings.conf)
-    whole = limits(average_x(found), HZ, args.share)
+    whole = limits(average_x(found, args.far_line), HZ, args.share)
 
     half = load_match(args.root, args.match)[args.half - 1]
     with open(tracker, encoding="utf8") as f:
@@ -185,7 +187,7 @@ def main() -> None:
 
     players, extra = split_extra(found, frames, true)
     result["extra_at_far_line"] = sum((e[:, 1] < FAR_LINE).sum() for e in extra) / len(extra)
-    signal = on_the_clock(found, frames, len(half.players))
+    signal = on_the_clock(average_x(found, args.far_line), frames, len(half.players))
     seen = np.flatnonzero(~np.isnan(signal))
     result |= {"average_error_m": np.median(abs(signal - half.players)[seen]) * LENGTH,
                "average_correlation": np.corrcoef(signal[seen], half.players[seen])[0, 1]}
@@ -195,7 +197,7 @@ def main() -> None:
           f"  off to the right, with play near each goal: {result['average_shift_m']} m\n"
           f"  extra people within {FAR_LINE:.0f} m of the far touchline: {result['extra_at_far_line']:.2f} per image")
 
-    players_x = on_the_clock(players, frames, len(half.players))
+    players_x = on_the_clock(average_x(players, args.far_line), frames, len(half.players))
     start = only_seen(half, seen)
     window = slice(seen[0], seen[-1] + 1)
     video_x = signal[window]

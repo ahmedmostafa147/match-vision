@@ -62,3 +62,15 @@ def test_other_settings_are_looked_at_again(looked, tmp_path):
     players.detect_once(video, (77, 739), model)
     players.detect_once(video, ROWS, retrained)
     assert len(looked) == 4
+
+
+def test_people_at_the_far_touchline_do_not_move_the_average():
+    playing, standing = [[63.0, 30], [84, 40]], [[10.5, 0.4], [10.5, 1.9]]
+    x = players.average_x([np.array(playing + standing), np.array(standing), np.empty((0, 2))])
+    np.testing.assert_allclose(x, [0.7, np.nan, np.nan])
+    everybody = players.average_x([np.array(playing + standing)], far_line=-1)
+    np.testing.assert_allclose(everybody, [0.4])
+
+
+def test_a_player_just_inside_the_far_touchline_counts():
+    np.testing.assert_allclose(players.average_x([np.array([[52.5, players.FAR_LINE]])]), [0.5])

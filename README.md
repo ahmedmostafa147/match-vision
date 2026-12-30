@@ -30,10 +30,10 @@ below comes from the command next to it, on the data described in [docs/data.md]
 |---|---|---|---|
 | Players found within 3 m of their true place | 89.2% of 316,140 | 14,370 images, one half (118575) | `evaluate_video.py --video ...` |
 | Shots, goals and crosses inside the clips | 26 of 31; 27% by chance | the same half; the rule was tuned on it | the same |
-| The same with 5 s or more of build-up | 24 of 31 | the same; 13.2 of 47.9 minutes to watch | the same |
-| **A match not used for tuning, from its video:** players found within 3 m | 90.9% of 297,431 | 13,520 images, one half (117093), same settings | `evaluate_video.py --match 117093 --video ...` |
-| Shots, goals and crosses inside the clips | **24 of 41**; 28% by chance | the same half of 117093 | the same |
-| The same with 5 s or more of build-up | 21 of 41 | the same; 13.1 of 45.1 minutes to watch | the same |
+| The same with 5 s or more of build-up | 25 of 31 | the same; 13.3 of 47.9 minutes to watch | the same |
+| **A second match, no number chosen on it, from its video:** players found within 3 m | 90.9% of 297,431 | 13,520 images, one half (117093), same settings | `evaluate_video.py --match 117093 --video ...` |
+| Shots, goals and crosses inside the clips | **32 of 41**; 33% by chance | the same half of 117093, but it gave the idea for a fix: see below | the same |
+| The same with 5 s or more of build-up | 30 of 41 | the same; 15.5 of 45.1 minutes to watch | the same |
 | Attack rule alone on that match | 72 of 73; 45% by chance | 117093, **true positions, not video**, fixed limits | `evaluate_attacks.py` |
 | Pitch found by itself in one picture | 51 of 70, none over 5 m off | views cut from one match, 40 of them moved to TV places | `evaluate_camera.py tv 40 13` and `here 30 13` |
 | Mistake in the offside gap in those 51 | 0.11 to 0.12 m, median | places on the ground, not parts of the body | the same |
@@ -45,16 +45,16 @@ below comes from the command next to it, on the data described in [docs/data.md]
 busy: seven cross every second, and a pair may be 0.3 s apart.
 
 ### What these numbers do not say
-- **On a new match the clips are worse:** 24 of 41 shots, goals and crosses, against 26 of 31 on the match that the
-  rule was tuned on. The players are found just as well there. The main cause is people who are not playing: with
-  all of them taken out it would be 30 of 41, but that takes the true positions, so the program cannot do it.
-  Most of them stand at the far touchline, 2.1 per image against 0.8 in the first match, and they pull the
-  average place 5 m back when play is near the right goal. `evaluate_video.py` prints all of these.
-- That is two halves of two matches, of one data set with one kind of camera. It is sensitive: moving the crop of
-  the picture by 3 rows changed 26 of 31 to 28.
+- **The 32 of 41 is not a clean test.** The first time that match was measured it was 24 of 41, 28% by chance, in
+  13.1 minutes. People who are not playing stand at the far touchline, 2.1 per image against 0.8 in the first match,
+  and they pulled the average place 5 m back when play was near the right goal. Now nobody within 2 m of that line
+  counts in the average. The 2 m were chosen on the first match, but the idea came from the second, so only a third
+  match can say how well this works on a new one. `evaluate_video.py --far-line -1` gives the old numbers.
+- That is two halves of two matches, of one data set with one kind of camera. It is sensitive: before that change,
+  moving the crop of the picture by 3 rows changed 26 of 31 to 28.
 - The pitch and offside numbers are from **one match and one camera**.
-- Only 20 of the 84 times that the ball was in the last third for 2 seconds or more are found, and 20 of 80 in
-  the new match. The rule is made for the ones that end in a shot or a cross.
+- Only 21 of the 84 times that the ball was in the last third for 2 seconds or more are found, and 22 of 80 in
+  the second match. The rule is made for the ones that end in a shot or a cross.
 - The offside check was not compared with decisions of referees or VAR. One camera does not replace VAR.
 - The reference count of the vehicles was made by an AI assistant from the frames, and nobody has
   checked it yet. The six wrong classes at 640 are all between car, bus and truck.
@@ -134,9 +134,9 @@ file. `count_vehicles.py` always writes the same into its `summary.json`.
 1. **Detect.** YOLO11n on 5 images per second, 4096 pixels wide: far players are small.
 2. **Place.** The pixels of the feet become metres. A panorama bends straight lines, so the bend is
    fitted together with a homography, on marked points of the pitch.
-3. **Decide.** The signal is the average place of all players along the pitch. The 14% of the match in
-   which it is nearest to a goal are attacks. A second, lower limit ends an attack, so that one attack
-   is not cut into pieces.
+3. **Decide.** The signal is the average place of the players along the pitch, without the people at the
+   far touchline. The 14% of the match in which it is nearest to a goal are attacks. A second, lower
+   limit ends an attack, so that one attack is not cut into pieces.
 4. **Cut.** The virtual camera follows the players nearest to the goal, and zooms in on the far side.
 
 ## Code
