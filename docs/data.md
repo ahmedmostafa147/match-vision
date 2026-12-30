@@ -10,19 +10,20 @@ No data set is in this repository. Everything goes to `data/`, which git ignores
   latest when it was downloaded on 2026-12-27.
 - **Licence:** CC BY 4.0. Cite Scott et al., *SoccerTrack v2*, [arXiv:2508.01802](https://arxiv.org/abs/2508.01802).
 
-Put these files under `data/raw/soccertrack_v2/`, with the same paths as in the data set (4.1 GB):
+Put these files under `data/raw/soccertrack_v2/`, with the same paths as in the data set (7.7 GB):
 
 | Files | For |
 |---|---|
 | `bas/<match>/*_12_class_events.json`, `raw/<match>/*_tracker_box_data.xml`, `ball/<match>_*.npz` of 118575 and 117093 | `evaluate_attacks.py` |
 | all of `raw/118575/` and `videos/118575/118575_panorama_1st_half.mp4` | the video, pitch and offside measurements |
+| `raw/117093/117093_keypoints.json` and `videos/117093/117093_panorama_1st_half.mp4` | `evaluate_video.py --match 117093`, the match that nothing was tuned on |
 | `mot/clips/118575.mp4` | `evaluate_video.py` without `--video`, a clip of 4 minutes |
 
 ### How the matches are used
 | Match | Use |
 |---|---|
 | 118575 | limits and settings are chosen on it, so its results are optimistic |
-| 117093 | measured only, with the true positions; not from its video yet |
+| 117093 | measured only: with the true positions, and from the video of its first half |
 | 128057, 132831 | the official test matches: not used for anything |
 
 The pictures of `evaluate_camera.py` are all cut from the first half of 118575 with one calibration,

@@ -31,7 +31,10 @@ below comes from the command next to it, on the data described in [docs/data.md]
 | Players found within 3 m of their true place | 89.2% of 316,140 | 14,370 images, one half (118575) | `evaluate_video.py --video ...` |
 | Shots, goals and crosses inside the clips | 26 of 31; 27% by chance | the same half; the rule was tuned on it | the same |
 | The same with 5 s or more of build-up | 24 of 31 | the same; 13.2 of 47.9 minutes to watch | the same |
-| Attack rule on a match not used for tuning | 72 of 73; 45% by chance | 117093, **true positions, not video**, fixed limits | `evaluate_attacks.py` |
+| **A match not used for tuning, from its video:** players found within 3 m | 90.9% of 297,431 | 13,520 images, one half (117093), same settings | `evaluate_video.py --match 117093 --video ...` |
+| Shots, goals and crosses inside the clips | **24 of 41**; 28% by chance | the same half of 117093 | the same |
+| The same with 5 s or more of build-up | 21 of 41 | the same; 13.1 of 45.1 minutes to watch | the same |
+| Attack rule alone on that match | 72 of 73; 45% by chance | 117093, **true positions, not video**, fixed limits | `evaluate_attacks.py` |
 | Pitch found by itself in one picture | 51 of 70, none over 5 m off | views cut from one match, 40 of them moved to TV places | `evaluate_camera.py tv 40 13` and `here 30 13` |
 | Mistake in the offside gap in those 51 | 0.11 to 0.12 m, median | places on the ground, not parts of the body | the same |
 | Vehicles counted | 118 of 142 at imgsz 640; 134 at 960 | one 20 s clip; 960 was chosen on it | `evaluate_count.py` |
@@ -42,10 +45,16 @@ below comes from the command next to it, on the data described in [docs/data.md]
 busy: seven cross every second, and a pair may be 0.3 s apart.
 
 ### What these numbers do not say
-- Almost everything is from **one match and one camera**. The video part has not been measured on a
-  second match. It is sensitive: moving the crop of the picture by 3 rows changed 26 of 31 to 28.
-- Only 20 of the 84 times that the ball was in the last third for 2 seconds or more are found. It is
-  made for the ones that end in a shot or a cross.
+- **On a new match the clips are worse:** 24 of 41 shots, goals and crosses, against 26 of 31 on the match that the
+  rule was tuned on. The players are found just as well there. The main cause is people who are not playing: with
+  all of them taken out it would be 30 of 41, but that takes the true positions, so the program cannot do it.
+  Most of them stand at the far touchline, 2.1 per image against 0.8 in the first match, and they pull the
+  average place 5 m back when play is near the right goal. `evaluate_video.py` prints all of these.
+- That is two halves of two matches, of one data set with one kind of camera. It is sensitive: moving the crop of
+  the picture by 3 rows changed 26 of 31 to 28.
+- The pitch and offside numbers are from **one match and one camera**.
+- Only 20 of the 84 times that the ball was in the last third for 2 seconds or more are found, and 20 of 80 in
+  the new match. The rule is made for the ones that end in a shot or a cross.
 - The offside check was not compared with decisions of referees or VAR. One camera does not replace VAR.
 - The reference count of the vehicles was made by an AI assistant from the frames, and nobody has
   checked it yet. The six wrong classes at 640 are all between car, bus and truck.
@@ -108,13 +117,14 @@ The results above are for the usual values.
 Get the data first: [docs/data.md](docs/data.md).
 ```bash
 .venv/Scripts/python tools/evaluate_video.py --video data/raw/soccertrack_v2/videos/118575/118575_panorama_1st_half.mp4
+.venv/Scripts/python tools/evaluate_video.py --match 117093 --video data/raw/soccertrack_v2/videos/117093/117093_panorama_1st_half.mp4
 .venv/Scripts/python tools/evaluate_attacks.py --tune 118575 --test 117093
 .venv/Scripts/python tools/evaluate_camera.py tv 40 13
 .venv/Scripts/python tools/evaluate_camera.py here 30 13
 .venv/Scripts/python tools/count_vehicles.py --source data/raw/city.mp4 --config configs/city.yaml --out runs/city
 .venv/Scripts/python tools/evaluate_count.py --truth eval/city_truth.csv --pred runs/city/events.csv --until 19.6 --tolerance 0.3
 ```
-The first run on the video took 18 minutes on a GTX 1650 that was also busy with other programs; the detections are then kept in `runs/`.
+The first run on a video took 14 to 18 minutes on a GTX 1650 that was also busy with other programs; the detections are then kept in `runs/`.
 
 Every `evaluate_` tool takes `--json FILE`, which saves the numbers with what they were made with: the
 command, all settings, the commit, the versions of the packages, the GPU, and a fingerprint of each input

@@ -25,6 +25,7 @@ from record import add_json, save
 
 STEP = FPS // HZ  # video frames from one image to the next
 MATCHED = 3.0  # metres
+FAR_LINE = 2.0  # metres: closer to the far touchline than this counts as standing at it
 LONG = 5 * 60  # seconds: a shorter video has too few attacks for percentages
 KICK_OFF = 251  # the tracker counts from this frame
 STEP_2 = {"enter": 0.72, "leave": 0.68, "min_s": 1}  # tuned on the true positions of 118575
@@ -80,6 +81,24 @@ def compare_places(found: list[np.ndarray], frames: np.ndarray, true: list[np.nd
             "place_error_m": np.median(np.concatenate(gaps))}
 
 
+def split_extra(found: list[np.ndarray], frames: np.ndarray,
+                true: list[np.ndarray]) -> tuple[list[np.ndarray], list[np.ndarray]]:
+    """The people found within MATCHED of a true player, and the extra ones, per image."""
+    players, extra = [], []
+    for f, n in zip(found, frames):
+        t = true[n] if 0 <= n < len(true) else np.empty((0, 2))
+        near = (np.linalg.norm(f[:, None] - t[None], axis=2) <= MATCHED).any(1)
+        players.append(f[near])
+        extra.append(f[~near])
+    return players, extra
+
+
+def shift(video_x: np.ndarray, true_x: np.ndarray) -> dict[str, float]:
+    """How far the average place is off, in metres to the right, when play is near each goal."""
+    return {side: round(float(np.nanmedian((video_x - true_x)[near])) * LENGTH, 2) if near.any() else None
+            for side, near in (("left", true_x < .4), ("right", true_x > .6))}
+
+
 def on_the_clock(found: list[np.ndarray], frames: np.ndarray, length: int) -> np.ndarray:
     """The average place from the video, on the clock of the true positions: one sample every STEP frames."""
     signal = np.full(length, np.nan)
@@ -98,8 +117,13 @@ def only_seen(half: Half, seen: np.ndarray) -> float:
     return start
 
 
-def compare_attacks(half: Half, video_x: np.ndarray, start: float, whole: dict[str, float], share: float) -> dict:
-    """The attacks from the true places and from the video. whole: the limits of the whole video."""
+def compare_attacks(half: Half, video_x: np.ndarray, players_x: np.ndarray, start: float,
+                    whole: dict[str, float], share: float) -> dict:
+    """The attacks from the true places and from the video. whole: the limits of the whole video.
+
+    players_x is video_x without the extra people. That takes the true places, so it is no result of the
+    program: it says how much is lost because of them.
+    """
     true_x, result = half.players, {}
     if len(video_x) < LONG * half.hz:  # too short for percentages: list the attacks
         for name, x in (("true places", true_x), ("video", video_x)):
@@ -109,7 +133,9 @@ def compare_attacks(half: Half, video_x: np.ndarray, start: float, whole: dict[s
         return result
     for name, x, used in (("true places, their own limits", true_x, limits(true_x, half.hz, share)),
                           ("video, limits from step 2", video_x, STEP_2),
-                          ("video, limits of the whole video", video_x, whole)):
+                          ("video, limits of the whole video", video_x, whole),
+                          ("video, extra people taken out with the true places", players_x,
+                           limits(players_x, half.hz, share))):
         half.players = x
         result[name] = measure([half], **used) | {"limits": used}
         show(name, result[name])
@@ -157,16 +183,23 @@ def main() -> None:
           f"{result['extra_per_image']:.1f}\n"
           f"place error, median: {result['place_error_m']:.2f} m")
 
+    players, extra = split_extra(found, frames, true)
+    result["extra_at_far_line"] = sum((e[:, 1] < FAR_LINE).sum() for e in extra) / len(extra)
     signal = on_the_clock(found, frames, len(half.players))
     seen = np.flatnonzero(~np.isnan(signal))
     result |= {"average_error_m": np.median(abs(signal - half.players)[seen]) * LENGTH,
                "average_correlation": np.corrcoef(signal[seen], half.players[seen])[0, 1]}
+    result["average_shift_m"] = shift(signal, half.players)
     print(f"average position: error median {result['average_error_m']:.2f} m, "
-          f"correlation {result['average_correlation']:.3f}")
+          f"correlation {result['average_correlation']:.3f}\n"
+          f"  off to the right, with play near each goal: {result['average_shift_m']} m\n"
+          f"  extra people within {FAR_LINE:.0f} m of the far touchline: {result['extra_at_far_line']:.2f} per image")
 
+    players_x = on_the_clock(players, frames, len(half.players))
     start = only_seen(half, seen)
-    video_x = signal[seen[0]:seen[-1] + 1]
-    result |= compare_attacks(half, video_x, start, whole, args.share)
+    window = slice(seen[0], seen[-1] + 1)
+    video_x = signal[window]
+    result |= compare_attacks(half, video_x, players_x[window], start, whole, args.share)
     if args.tune and len(video_x) >= LONG * half.hz:
         half.players = video_x
         best, params = tune([half], GRID, target="build_up")

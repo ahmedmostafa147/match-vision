@@ -29,7 +29,8 @@ So FP32 is the default. Other cards may be faster with FP16; that was not measur
 
 ## Measured
 - **Players:** 89.2% of 316,140 were found within 3 m of their true place, with 3.0 extra people per
-  image (referees and others). The median mistake was 0.82 m. One half of one match (118575).
+  image (referees and others). The median mistake was 0.82 m. One half of a match (118575).
+  On one half of another match (117093): 90.9% of 297,431, 3.8 extra people per image, 0.75 m.
 - **Vehicles:** 118 of 142 crossings at 640 and 134 at 960, no extra ones. One 20 s clip.
   With the class right as well, by `evaluate_count.py`:
 
@@ -47,7 +48,9 @@ So FP32 is the default. Other cards may be faster with FP16; that was not measur
 ## Known weaknesses
 - In a crowd in front of the goal, players hidden behind others are missed. That moves the average
   place of the players away from the goal, just when it matters most.
-- It does not tell players from referees or people beside the pitch. The pitch lines remove most of them.
+- It does not tell players from referees or people beside the pitch. The pitch lines remove most of them, but not
+  those at the touchline: in match 117093 they pulled the average place 5 m back when play was near the right goal, and
+  the clips held 24 of 41 shots, goals and crosses.
 - Far vehicles are missed at 640, and cars, buses and trucks are confused with each other.
 - Only day-time video was tried.
 
