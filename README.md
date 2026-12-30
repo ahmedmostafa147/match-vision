@@ -35,8 +35,11 @@ below comes from the command next to it, on the data described in [docs/data.md]
 | Pitch found by itself in one picture | 51 of 70, none over 5 m off | views cut from one match, 40 of them moved to TV places | `evaluate_camera.py tv 40 13` and `here 30 13` |
 | Mistake in the offside gap in those 51 | 0.11 to 0.12 m, median | places on the ground, not parts of the body | the same |
 | Vehicles counted | 118 of 142 at imgsz 640; 134 at 960 | one 20 s clip; 960 was chosen on it | `evaluate_count.py` |
+| The same as precision, recall, F1 | 100%, 83.1%, 90.8% at 640; 100%, 94.4%, 97.1% at 960 | the same; the class may be wrong. By chance F1 is 65% and 68% | the same |
+| Counting speed, from the file to the saved video | 37.6 to 40.2 FPS at 640; 35.1 to 37.8 at 960 | the same clip, 720p; four runs each on a GTX 1650, other programs open but quiet | `benchmark.py --source data/raw/city.mp4` |
 
-*By chance* means the same clips at random times.
+*By chance* means the same clips, or the same count, at wrong times. For the vehicles it is high because the road is
+busy: seven cross every second, and a pair may be 0.3 s apart.
 
 ### What these numbers do not say
 - Almost everything is from **one match and one camera**. The video part has not been measured on a

@@ -1,6 +1,6 @@
 """Compare predicted line crossings with a manual count."""
 import csv
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 import numpy as np
@@ -41,3 +41,26 @@ def match(truth: list[Crossing], pred: list[Crossing],
                 cost[i, j] = gap + (t.cls != p.cls) * 2 * tolerance
     rows, cols = linear_sum_assignment(cost)
     return [(int(i), int(j)) for i, j in zip(rows, cols) if cost[i, j] < impossible]
+
+
+def scores(truth: list[Crossing], pred: list[Crossing], pairs: list[tuple[int, int]],
+           cls: str | None = None) -> dict[str, float | None]:
+    """Precision: the share of the program's crossings that are real. Recall: the share of the real ones it found.
+
+    With `cls` only crossings of that class count, and a pair only when both sides have it.
+    None: there is nothing to take a share of.
+    """
+    right = sum(cls is None or truth[i].cls == pred[j].cls == cls for i, j in pairs)
+    said, real = (sum(cls is None or c.cls == cls for c in side) for side in (pred, truth))
+    return {"precision": right / said if said else None, "recall": right / real if real else None,
+            "f1": 2 * right / (said + real) if said + real else None}
+
+
+def by_chance(truth: list[Crossing], pred: list[Crossing], tolerance: float, length: float, tries: int = 50) -> float:
+    """The F1 of the same predictions at wrong times: what a busy road gives without looking.
+
+    All of them are moved by one amount, from 1 second up, and what leaves the end comes back at the start.
+    """
+    moved = [[replace(c, time_s=(c.time_s + by) % length) for c in pred]
+             for by in np.linspace(1, length - 1, tries)]
+    return float(np.mean([scores(truth, m, match(truth, m, tolerance))["f1"] for m in moved]))

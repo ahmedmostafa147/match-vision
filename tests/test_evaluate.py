@@ -1,6 +1,6 @@
 import pytest
 
-from match_vision.counting.evaluate import Crossing, load, match
+from match_vision.counting.evaluate import Crossing, by_chance, load, match, scores
 
 
 def c(t, cls="car", d="in"):
@@ -39,3 +39,18 @@ def test_load_rejects_bad_direction(tmp_path):
     f.write_text("time_s,class,direction\n1.5,car,up\n", encoding="utf-8")
     with pytest.raises(ValueError):
         load(f)
+
+
+def test_precision_and_recall():
+    truth, pred = [c(1), c(5), c(9, "truck"), c(12)], [c(1), c(5), c(9)]
+    pairs = match(truth, pred)
+    assert scores(truth, pred, pairs) == {"precision": 1, "recall": .75, "f1": pytest.approx(6 / 7)}
+    car = scores(truth, pred, pairs, "car")  # the truck that was called a car is a wrong car
+    assert (car["precision"], car["recall"]) == (pytest.approx(2 / 3), pytest.approx(2 / 3))
+    assert scores(truth, pred, pairs, "truck") == {"precision": None, "recall": 0, "f1": 0}
+
+
+def test_chance_is_high_only_on_a_busy_road():
+    quiet, busy = [c(t) for t in range(0, 60, 20)], [c(t / 4) for t in range(240)]
+    assert by_chance(quiet, quiet, .3, 60) < .1
+    assert by_chance(busy, busy, .3, 60) > .9

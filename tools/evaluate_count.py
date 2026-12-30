@@ -9,13 +9,28 @@ import json
 import sys
 from pathlib import Path
 
-from match_vision.counting.evaluate import load, match
+from match_vision.counting.evaluate import Crossing, by_chance, load, match, scores
 from record import add_json, save
 
 
 def row(name: str, truth: int, pred: int) -> str:
     error = f"{(pred - truth) / truth:+.1%}" if truth else "n/a"
     return f"{name:<18}{truth:>8}{pred:>8}{pred - truth:>+8}{error:>10}"
+
+
+def compare(truth: list[Crossing], pred: list[Crossing], pairs: list[tuple[int, int]], tolerance: float,
+            length: float) -> dict:
+    """Print and return precision, recall and F1: of all crossings, and of each class with the class right."""
+    every = scores(truth, pred, pairs)
+    classes = {c: scores(truth, pred, pairs, c) for c in sorted({c.cls for c in truth + pred})}
+    print(f"\n{'':<18}{'precision':>10}{'recall':>8}{'F1':>8}{'manual':>8}")
+    for name, s, n in (("any vehicle", every, len(truth)),
+                       *((c, s, sum(t.cls == c for t in truth)) for c, s in classes.items())):
+        cells = ("n/a" if v is None else f"{v:.1%}" for v in s.values())
+        print(f"{name:<18}{next(cells):>10}{next(cells):>8}{next(cells):>8}{n:>8}")
+    chance = by_chance(truth, pred, tolerance, length)
+    print(f"any vehicle, F1 of the same count at wrong times: {chance:.1%}")
+    return every | {"classes": classes, "f1_by_chance": chance}
 
 
 def main() -> None:
@@ -59,9 +74,10 @@ def main() -> None:
               + ("  <- maybe counted twice" if near else ""))
     for t, c in wrong:
         print(f"  {t.time_s:7.2f}s  class   {t.direction} {t.cls} -> {c.cls}")
+    found = compare(truth, pred, pairs, args.tolerance, min(args.until, max(c.time_s for c in truth + pred) + 1e-6))
     summary = Path(args.pred).with_name("summary.json")  # how count_vehicles.py made the count
     save(args, {"manual": len(truth), "model": len(pred), "matched": len(pairs), "missed": len(missed),
-                "extra": len(extra), "wrong_class": len(wrong),
+                "extra": len(extra), "wrong_class": len(wrong), **found,
                 "count_made_with": json.loads(summary.read_text(encoding="utf8")).get("made_with")
                 if summary.exists() else None}, args.truth, args.pred)
 

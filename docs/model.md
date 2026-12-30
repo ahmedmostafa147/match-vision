@@ -31,6 +31,17 @@ So FP32 is the default. Other cards may be faster with FP16; that was not measur
 - **Players:** 89.2% of 316,140 were found within 3 m of their true place, with 3.0 extra people per
   image (referees and others). The median mistake was 0.82 m. One half of one match (118575).
 - **Vehicles:** 118 of 142 crossings at 640 and 134 at 960, no extra ones. One 20 s clip.
+  With the class right as well, by `evaluate_count.py`:
+
+  | | In the clip | Precision at 640 | Recall at 640 | F1 at 640 | Precision at 960 | Recall at 960 | F1 at 960 |
+  |---|---|---|---|---|---|---|---|
+  | car | 135 | 100% | 80.7% | 89.3% | 100% | 92.6% | 96.2% |
+  | truck | 5 | 37.5% | 60.0% | 46.2% | 44.4% | 80.0% | 57.1% |
+  | motorcycle | 2 | none found | 0% | 0% | none found | 0% | 0% |
+
+  Five trucks and two motorcycles are too few to say how well those are told apart. At 640 one truck was called a bus.
+- **Speed** (`benchmark.py`, GTX 1650, other programs open but quiet): `city.mp4` 37.6 to 40.2 FPS at 640 in four runs,
+  and 35.0 to 35.8 with `--no-thread` in three; `vehicles.mp4`, which is 4K, 32.3 to 34.5 at 640 in three.
 - mAP was not measured: there are no labelled boxes for either use.
 
 ## Known weaknesses
